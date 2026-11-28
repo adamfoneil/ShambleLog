@@ -2,8 +2,10 @@ using Demo;
 using Demo.Components;
 using Microsoft.EntityFrameworkCore;
 using Radzen;
+using ShambleLog.Core;
 using ShambleLog.Core.Middleware;
 using ShambleLog.PostgreSQL;
+using ShambleLog.RCL;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,7 +20,9 @@ if (string.IsNullOrWhiteSpace(connectionString))
 
 builder.Services.AddDbContextFactory<ApplicationDbContext>(options => options.UseNpgsql(connectionString), ServiceLifetime.Singleton);
 
-builder.Logging.AddShambleLogPostgreSQL<ApplicationDbContext>(options => options.TrackEFCoreQueries());
+builder.Logging.AddShambleLog<ApplicationDbContext>(options => options
+    .TrackEFCoreQueries()
+    .WithBlazorUI<PostgreSQLLogQuery>(builder.Services));
 
 var app = builder.Build();
 

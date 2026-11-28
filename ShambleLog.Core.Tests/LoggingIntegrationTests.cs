@@ -427,9 +427,9 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
 
     [TestMethod]
     [Timeout(10000, CooperativeCancellation = true)]
-    public async Task AddShambleLog_RegistersConfiguredLogQuery()
+    public async Task AddShambleLog_WithConfiguredLogQuery_ResolvesConfiguredLogQuery()
     {
-        using var host = CreateHost();
+        using var host = CreateHost(registerLogQuery: true);
         await using var scope = host.Services.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<LoggingTestDbContext>();
         context.LogEntries.Add(new LogEntry { Timestamp = DateTime.UtcNow, Message = "query entry" });
@@ -539,13 +539,13 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
             {
                 if (middlewareFirst)
                 {
-                    logging.AddShambleLog<LoggingTestDbContext, ClientSideLogQuery>(shamble => shamble.Use((context, next) => next(context)).WithRetentionPeriod(purgeOptions));
-                    logging.AddShambleLog<LoggingTestDbContext, ClientSideLogQuery>();
+                    logging.AddShambleLog<LoggingTestDbContext>(shamble => shamble.Use((context, next) => next(context)).WithRetentionPeriod(purgeOptions));
+                    logging.AddShambleLog<LoggingTestDbContext>();
                 }
                 else
                 {
-                    logging.AddShambleLog<LoggingTestDbContext, ClientSideLogQuery>();
-                    logging.AddShambleLog<LoggingTestDbContext, ClientSideLogQuery>(shamble => shamble.Use((context, next) => next(context)).WithRetentionPeriod(purgeOptions));
+                    logging.AddShambleLog<LoggingTestDbContext>();
+                    logging.AddShambleLog<LoggingTestDbContext>(shamble => shamble.Use((context, next) => next(context)).WithRetentionPeriod(purgeOptions));
                 }
             })
             .ConfigureServices(services =>
@@ -797,9 +797,9 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
                 if (applyLoggingConfiguration)
                     logging.AddConfiguration(context.Configuration.GetSection("Logging"));
                 logging.AddProvider(warnings);
-                logging.AddShambleLog<LoggingTestDbContext, ClientSideLogQuery>();
+                logging.AddShambleLog<LoggingTestDbContext>();
                 if (registerTwice)
-                    logging.AddShambleLog<LoggingTestDbContext, ClientSideLogQuery>();
+                    logging.AddShambleLog<LoggingTestDbContext>();
             })
             .ConfigureServices(services =>
             {
@@ -836,14 +836,14 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
             {
                 logging.ClearProviders();
                 logging.SetMinimumLevel(LogLevel.Warning);
-                logging.AddShambleLog<LinkedLoggingDbContext, ClientSideLogQuery>(shamble =>
+                logging.AddShambleLog<LinkedLoggingDbContext>(shamble =>
                 {
                     configure(shamble);
                     if (retentionPeriodOptions is not null)
                         shamble.WithRetentionPeriod(retentionPeriodOptions);
                 });
                 if (registerTwice)
-                    logging.AddShambleLog<LinkedLoggingDbContext, ClientSideLogQuery>();
+                    logging.AddShambleLog<LinkedLoggingDbContext>();
             })
             .ConfigureServices(services =>
             {
@@ -858,7 +858,8 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
     private static IHost CreateHost(
         bool failWrites = false,
         bool registerTwice = false,
-        RetentionPeriodOptions? retentionPeriodOptions = null)
+        RetentionPeriodOptions? retentionPeriodOptions = null,
+        bool registerLogQuery = false)
     {
         var databaseRoot = new InMemoryDatabaseRoot();
         return new HostBuilder()
@@ -866,17 +867,19 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
             {
                 logging.ClearProviders();
                 logging.SetMinimumLevel(LogLevel.Warning);
-                logging.AddShambleLog<LoggingTestDbContext, ClientSideLogQuery>(shamble =>
+                logging.AddShambleLog<LoggingTestDbContext>(shamble =>
                 {
                     if (retentionPeriodOptions is not null)
                         shamble.WithRetentionPeriod(retentionPeriodOptions);
                 });
                 if (registerTwice)
-                    logging.AddShambleLog<LoggingTestDbContext, ClientSideLogQuery>();
+                    logging.AddShambleLog<LoggingTestDbContext>();
             })
             .ConfigureServices(services =>
             {
                 services.AddSingleton(new WriteBehavior(failWrites));
+                if (registerLogQuery)
+                    services.AddTransient<LogQuery, ClientSideLogQuery>();
                 services.Configure<HostOptions>(options =>
                     options.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore);
                 services.AddDbContext<LoggingTestDbContext>(options =>

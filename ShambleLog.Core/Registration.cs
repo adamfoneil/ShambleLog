@@ -7,13 +7,12 @@ using ShambleLog.Core.Queries;
 
 namespace ShambleLog.Core;
 
-public static class Registration
+internal static class Registration
 {
-    public static ILoggingBuilder Add<TContext, TLogQuery>(
+    internal static ILoggingBuilder Add<TContext>(
         ILoggingBuilder builder,
         Action<ShambleLogBuilder>? configure)
-        where TContext : DbContext, ILoggingDbContext
-        where TLogQuery : LogQuery
+        where TContext : DbContext, ILoggingDbContext        
     {
         ArgumentNullException.ThrowIfNull(builder);
 
@@ -26,13 +25,7 @@ public static class Registration
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, ShambleLogLoggerProvider>());
         builder.Services.TryAddSingleton<ICategoryLevelInitializer, CategoryLevelInitializer>();
         builder.Services.TryAddSingleton<LogEntryWriter>();
-        builder.Services.AddHostedService(services => services.GetRequiredService<LogEntryWriter>());
-
-        builder.Services.AddTransient<CategorySummaryQuery>();
-        builder.Services.AddTransient<CategoryLevelQuery>();
-        builder.Services.AddTransient<ScopedQueryRunner>();
-        builder.Services.AddTransient<EFCoreMetricsQuery>();
-        builder.Services.AddTransient<LogQuery, TLogQuery>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<LogEntryWriter>());        
 
         if (configure is not null)
         {

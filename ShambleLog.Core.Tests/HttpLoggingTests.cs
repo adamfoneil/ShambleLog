@@ -97,7 +97,7 @@ public sealed class HttpLoggingTests(TestContext testContext)
         {
             logging.ClearProviders();
             logging.SetMinimumLevel(LogLevel.Information);
-            logging.AddShambleLog<TestDbContext, ClientSideLogQuery>(shamble =>
+            logging.AddShambleLog<TestDbContext>(shamble =>
             {
                 if (identity) shamble.WithIdentityUser();
                 if (requests) shamble.WithHttpRequestLogging().WithHttpRequestLogging();
