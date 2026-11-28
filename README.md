@@ -1,10 +1,12 @@
-﻿# ShambleLog
+﻿# Motivation
 
-When I was working on my Blazor Template, I wanted to integrate a log provider with a really nice consume experience, since that is what I feel is missing in the Serilog ecosystem. Yes, you can use Seq or Graylog or something along those lines. But those don't have the experience I'm looking for, and they run as standalone apps. I wanted to integrate a log viewer as a Razor Class Library for truly seamless integration with consuming apps.
+When I was working on my Blazor Template, I wanted to integrate a log provider with a really nice consume experience, since that is what I feel is missing in the Serilog ecosystem. Yes, you can use Seq or Graylog or something along those lines. But those don't have the experience I'm looking for, and they run as standalone apps. I wanted to integrate a log viewer as a Razor Class Library for truly seamless integration with consuming Blazor apps.
 
-The other motivation is that I don't really like Serilog's relational database integration. It is a bit too opinionated and not flexible in the ways I want it to be. I wanted a more native EF Core experience, with a DbContext and migrations, so that I can use the same database provider as my app and have a more natural integration with my existing data model.
+The other motivation is that I don't completely love Serilog's relational database integration with commonly used sinks. I wanted a more native EF Core experience, with a DbContext and migrations, so that I can use the same database provider as my app and have a more natural integration with my existing data model.
 
 I made [Bramblelog](https://bramblelog.dev) as a cloud-native logging provider with the consume experience I was after, and to avoid having to configure log storage locally. But I felt that a cloud SaaS dependency was too heavy for a template, and a hard sell to begin with. So I made ShambleLog, a local logging provider that can be used with any .NET application.
+
+# Walkthrough
 
 ShambleLog is an `ILogger<T>` provider that writes structured logs to an EF Core context in the background. The optional Blazor viewer lets you search logs and manage category levels inside your application. The [Demo](https://github.com/adamfoneil/ShambleLog/tree/main/Demo) shows the pieces working together with PostgreSQL.
 
@@ -110,6 +112,8 @@ builder.Services.AddTransient<EFCoreMetricsQuery>(); // For EF Core metrics.
 ```
 
 Add a Radzen theme and JavaScript to the app's HTML shell, and include `<RadzenContextMenu />` in the interactive layout. See [Demo's App.razor](https://github.com/adamfoneil/ShambleLog/blob/main/Demo/Components/App.razor) and [MainLayout.razor](https://github.com/adamfoneil/ShambleLog/blob/main/Demo/Components/Layout/MainLayout.razor) for the asset and layout setup. Ensure the viewer runs interactively (the Demo uses interactive server rendering) and protect the page with appropriate authorization: it can expose logs and change persistence levels.
+
+The viewer uses Bootstrap 5.3 color-mode variables. Set `data-bs-theme="dark"` on the viewer or an ancestor to use Bootstrap's dark mode, and select a matching Radzen theme for Radzen controls. The consuming app is responsible for selecting the color mode, including any system-preference detection.
 
 Add the viewer to a page:
 
