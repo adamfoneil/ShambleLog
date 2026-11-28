@@ -155,9 +155,18 @@ In `ShambleLog.Core`, `CategorySummaryQuery.ExecuteAsync` returns each category'
 
 ### Managing categories
 
-The RCL `LogViewer` accepts a `CategoryLevelQuery` and a `ScopedQueryRunner` from `ShambleLog.Core.Queries`. Register those Core services and the existing query classes with DI, inject the two services in the consuming page, and pass them to the component (see Demo). Register `LogQuery` with the provider-specific implementation (for example `PostgreSQLLogQuery`) and `CategorySummaryQuery` as scoped or transient services. Register `EFCoreMetricsQuery` as well if using it through the runner. The runner resolves each query in a new scope per operation, preventing concurrent operations from sharing the circuit's `ILoggingDbContext`; its context registration must be scoped, as with `AddShambleLog`. `CategoryLevelQuery` also uses a new scope per operation. The standalone `Categories` component accepts the same two Core services.
+The RCL `LogViewer` accepts a `CategoryLevelQuery` and a `ScopedQueryRunner` from `ShambleLog.Core.Queries`. For a PostgreSQL app, enable the viewer during logging registration:
 
-Register Radzen services with `AddRadzenComponents()` and include a `RadzenContextMenu` in the interactive application layout to enable the category detail menus.
+```csharp
+builder.Services.AddRadzenComponents();
+builder.Logging.AddShambleLog<ApplicationDbContext>(shamble => shamble
+    .TrackEFCoreQueries()
+    .WithBlazorUI<PostgreSQLLogQuery>(builder.Services));
+```
+
+`WithBlazorUI<TLogQuery>` registers `LogQuery` with the provider-specific implementation, plus `CategorySummaryQuery`, `CategoryLevelQuery`, `ScopedQueryRunner`, and `EFCoreMetricsQuery`. It is provided by `ShambleLog.RCL`. Applications can instead register those services individually, including a scoped or transient `LogQuery` implementation and `CategorySummaryQuery`; `EFCoreMetricsQuery` is required only for EF Core metrics. The runner resolves each query in a new scope per operation, preventing concurrent operations from sharing the circuit's `ILoggingDbContext`; its context registration must be scoped, as with `AddShambleLog`. `CategoryLevelQuery` also uses a new scope per operation. The standalone `Categories` component accepts the same two Core services.
+
+Include a `RadzenContextMenu` in the interactive application layout to enable the category detail menus.
 
 The manager lists stored rules and groups observed categories under the longest matching prefix, or `Default`. Changing an observed category's level creates a temporary rule for that exact category, or updates its existing rule without changing its temporary status. Temporary rules can be deleted to restore inherited behavior. `Default` can be edited but not renamed or deleted. Refresh reloads the rules and summaries using the current UTC date and time expression from the viewer's FilterBar; changing either filter automatically refreshes the category counts. Other viewer filters do not restrict category summaries. The standalone `Categories` component accepts optional `Date` and `TimeExpression` parameters; without either, summaries include all timestamps. Category edits retain these filters. These controls change persistence thresholds; upstream logging filters can still prevent messages from reaching ShambleLog. The demo references the Core project directly; other applications using the packaged Core dependency need an updated Core package for the startup seeding change. Category names are checked case-insensitively by the manager, but concurrent writes require a database uniqueness constraint to enforce this across processes.
 

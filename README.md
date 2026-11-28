@@ -51,6 +51,7 @@ In `Program.cs`, configure the connection string through your normal configurati
 
 ```csharp
 using Microsoft.EntityFrameworkCore;
+using ShambleLog.Core;
 using ShambleLog.Core.Middleware;
 using ShambleLog.PostgreSQL;
 
@@ -59,7 +60,7 @@ var connectionString = builder.Configuration.GetConnectionString("Local")
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(connectionString));
-builder.Logging.AddShambleLogPostgreSQL<ApplicationDbContext>(options =>
+builder.Logging.AddShambleLog<ApplicationDbContext>(options =>
     options.TrackEFCoreQueries());
 ```
 
@@ -84,10 +85,10 @@ Category levels are seeded from `Logging:LogLevel` on startup, without overwriti
 
 ### Optional features
 
-Configure these on the same `AddShambleLogPostgreSQL` call when needed:
+Configure these on the same `AddShambleLog` call when needed:
 
 ```csharp
-builder.Logging.AddShambleLogPostgreSQL<ApplicationDbContext>(options => options
+builder.Logging.AddShambleLog<ApplicationDbContext>(options => options
     .TrackEFCoreQueries()
     .WithRetentionPeriod(new RetentionPeriodOptions
     {
@@ -102,20 +103,21 @@ Retention, HTTP request logging, and identity capture are opt-in. The HTTP featu
 
 ## Add the Blazor viewer
 
-The viewer is optional. The current `ShambleLog.RCL` is a Razor class library project in this repository; the Demo references it directly. Reference that project in your Blazor app along with the Core and PostgreSQL dependencies. Register Radzen and the viewer's query services, as in the Demo:
+The viewer is optional. The current `ShambleLog.RCL` is a Razor class library project in this repository; the Demo references it directly. Reference that project in your Blazor app along with the Core and PostgreSQL dependencies. Register Radzen and enable the viewer's query services in the same `AddShambleLog` call as in the Demo:
 
 ```csharp
 using Radzen;
-using ShambleLog.Core.Queries;
+using ShambleLog.Core;
 using ShambleLog.PostgreSQL;
+using ShambleLog.RCL;
 
 builder.Services.AddRadzenComponents();
-builder.Services.AddTransient<LogQuery, PostgreSQLLogQuery>();
-builder.Services.AddTransient<CategorySummaryQuery>();
-builder.Services.AddTransient<CategoryLevelQuery>();
-builder.Services.AddTransient<ScopedQueryRunner>();
-builder.Services.AddTransient<EFCoreMetricsQuery>(); // For EF Core metrics.
+builder.Logging.AddShambleLog<ApplicationDbContext>(options => options
+    .TrackEFCoreQueries()
+    .WithBlazorUI<PostgreSQLLogQuery>(builder.Services));
 ```
+
+`WithBlazorUI` registers `PostgreSQLLogQuery` as `LogQuery` and registers the category, runner, summary, and EF Core metrics services. Add EF Core tracking only when using `IEFCoreLoggingDbContext`; omit `TrackEFCoreQueries()` when command tracking is not needed.
 
 Add a Radzen theme and JavaScript to the app's HTML shell, and include `<RadzenContextMenu />` in the interactive layout. See [Demo's App.razor](https://github.com/adamfoneil/ShambleLog/blob/main/Demo/Components/App.razor) and [MainLayout.razor](https://github.com/adamfoneil/ShambleLog/blob/main/Demo/Components/Layout/MainLayout.razor) for the asset and layout setup. Ensure the viewer runs interactively (the Demo uses interactive server rendering) and protect the page with appropriate authorization: it can expose logs and change persistence levels.
 
@@ -133,7 +135,7 @@ Add the viewer to a page:
 <LogViewer CategoryLevelQuery="CategoryLevelQuery" Queries="Queries" EFCoreEnabled="true" />
 ```
 
-`EFCoreEnabled` shows the EF Core metrics sidebar; use it with command tracking and `IEFCoreLoggingDbContext` as configured above. Otherwise omit the parameter and `EFCoreMetricsQuery` registration. The viewer can filter logs by date, category, level, message, properties, and EF Core command details.
+`EFCoreEnabled` shows the EF Core metrics sidebar; use it with command tracking and `IEFCoreLoggingDbContext` as configured above. Otherwise omit the parameter. The viewer can filter logs by date, category, level, message, properties, and EF Core command details.
 
 ## Run the Demo
 
