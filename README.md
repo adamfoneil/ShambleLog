@@ -1,6 +1,12 @@
 ﻿# Motivation
 
-When I was working on my Blazor Template, I wanted to integrate a log provider with a really nice consume experience, since that is what I feel is missing in the Serilog ecosystem. Yes, you can use Seq or Graylog or something along those lines. But those don't have the experience I'm looking for, and they run as standalone apps. I wanted to integrate a log viewer as a Razor Class Library for truly seamless integration with consuming Blazor apps.
+When I was working on my Blazor Template, I wanted to integrate a log provider with a really nice consume experience, since that is what I feel is missing in the Serilog ecosystem. Yes, you can use Seq or Graylog or something along those lines. But those don't have the experience I'm looking for, and they run as standalone apps. I wanted to integrate a log viewer as a Razor Class Library for truly seamless integration with Blazor apps.
+
+![img](ShambleLog-UI.png)
+
+I wanted to be able to inspect EF Core query performance, raw SQL, tagging, and parameters (assuming you've turned on sensitive data logging).
+
+![img](ShambleLog-UI-EFCore.png)
 
 The other motivation is that I don't completely love Serilog's relational database integration with commonly used sinks. I wanted a more native EF Core experience, with a DbContext and migrations, so that I can use the same database provider as my app and have a more natural integration with my existing data model.
 
