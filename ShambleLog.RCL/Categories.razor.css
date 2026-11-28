@@ -7,12 +7,12 @@ a:active,
 .btn-link:hover,
 .btn-link:focus,
 .btn-link:active {
-    color: #000;
+    color: var(--bs-body-color);
 }
 
 a:hover,
 .btn-link:hover {
-    background-color: rgba(0, 0, 0, 0.06);
+    background-color: var(--bs-secondary-bg);
 }
 
 .detail-menu-button {
@@ -23,18 +23,18 @@ a:hover,
     height: 20px;
     padding: 0;
     vertical-align: middle;
-    color: #57606a;
+    color: var(--bs-secondary-color);
     background: transparent;
     border: 1px solid transparent;
     border-radius: 4px;
 }
 
 .detail-menu-button:hover:not(:disabled) {
-    background-color: rgba(0, 0, 0, 0.06);
+    background-color: var(--bs-secondary-bg);
 }
 
 .detail-menu-button:focus-visible {
-    outline: 2px solid #0969da;
+    outline: 2px solid var(--bs-primary-text-emphasis);
     outline-offset: 1px;
 }
 

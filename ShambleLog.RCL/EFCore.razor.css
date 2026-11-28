@@ -2,9 +2,9 @@
 .btn-link:hover,
 .btn-link:focus,
 .btn-link:active {
-    color: #000;
+    color: var(--bs-body-color);
 }
 
 .btn-link:hover {
-    background-color: rgba(0, 0, 0, 0.06);
+    background-color: var(--bs-secondary-bg);
 }
