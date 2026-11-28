@@ -6,3 +6,11 @@
 .log-viewer > section {
     min-width: 0;
 }
+
+.log-viewer > section:first-child {
+    --rz-accordion-item-background-color: var(--bs-body-bg);
+    --rz-accordion-item-color: var(--bs-body-color);
+    --rz-accordion-hover-color: var(--bs-emphasis-color);
+    --rz-accordion-item-border: 1px solid var(--bs-border-color);
+    color: var(--bs-body-color);
+}

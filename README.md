@@ -121,7 +121,7 @@ builder.Logging.AddShambleLog<ApplicationDbContext>(options => options
 
 Add a Radzen theme and JavaScript to the app's HTML shell, and include `<RadzenContextMenu />` in the interactive layout. See [Demo's App.razor](https://github.com/adamfoneil/ShambleLog/blob/main/Demo/Components/App.razor) and [MainLayout.razor](https://github.com/adamfoneil/ShambleLog/blob/main/Demo/Components/Layout/MainLayout.razor) for the asset and layout setup. Ensure the viewer runs interactively (the Demo uses interactive server rendering) and protect the page with appropriate authorization: it can expose logs and change persistence levels.
 
-The viewer uses Bootstrap 5.3 color-mode variables. Set `data-bs-theme="dark"` on the viewer or an ancestor to use Bootstrap's dark mode, and select a matching Radzen theme for Radzen controls. The consuming app is responsible for selecting the color mode, including any system-preference detection.
+The viewer uses Bootstrap 5.3 color-mode variables, including the shared Categories and EF Core accordion backgrounds, headings, and separators. Set `data-bs-theme="dark"` on the viewer or an ancestor to use Bootstrap's dark mode, and select a matching Radzen theme for the remaining Radzen controls. The consuming app is responsible for selecting the color mode, including any system-preference detection.
 
 Add the viewer to a page:
 
