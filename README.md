@@ -10,7 +10,7 @@ ShambleLog is an `ILogger<T>` provider that writes structured logs to an EF Core
 
 ## Set up logging with PostgreSQL
 
-The current source targets .NET 11 and EF Core 11. Reference `ShambleLog.Core` and `ShambleLog.PostgreSQL`, either as compatible NuGet packages or as projects. The PostgreSQL project provides entity configurations and a query implementation, not a preconfigured context. Preview packages may require the `--prerelease` option when installing. The example below follows the Demo and enables optional EF Core command tracking.
+The current source targets .NET 11 and EF Core 11. Reference the `ShambleLog.Core` and `ShambleLog.PostgreSQL` NuGet packages. `ShambleLog.PostgreSQL` is the only database provider currently implemented and depends on `Npgsql.EntityFrameworkCore.PostgreSQL` (the EF Core PostgreSQL provider). It supplies entity configurations and a query implementation, not a preconfigured context. Preview packages may require the `--prerelease` option when installing. The example below follows the Demo and enables optional EF Core command tracking.
 
 ### 1. Add the entities to your context
 
@@ -18,7 +18,7 @@ The current source targets .NET 11 and EF Core 11. Reference `ShambleLog.Core` a
 using Microsoft.EntityFrameworkCore;
 using ShambleLog.Core.Entities;
 using ShambleLog.Core.Middleware;
-using ShambleLog.PostgreSQL.Configurations;
+using ShambleLog.PostgreSQL;
 
 public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
     : DbContext(options), IEFCoreLoggingDbContext
@@ -30,14 +30,12 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-        modelBuilder.ApplyConfiguration(new LogEntryConfiguration());
-        modelBuilder.ApplyConfiguration(new CategoryLevelConfiguration());
-        modelBuilder.ApplyConfiguration(new EFCoreEntryConfiguration());
+        modelBuilder.ConfigureShambleLog();
     }
 }
 ```
 
-If you do not need command tracking, implement `ILoggingDbContext` from `ShambleLog.Core` instead, and omit `EFCoreEntries` and its configuration. The PostgreSQL configuration stores structured properties as `jsonb`. Other EF Core providers can use their own mappings; see the [reference](https://github.com/adamfoneil/ShambleLog/blob/main/REFERENCE.md#using-another-database-provider).
+If you do not need command tracking, implement `ILoggingDbContext` from `ShambleLog.Core` instead of `IEFCoreLoggingDbContext`. `ConfigureShambleLog()` applies the PostgreSQL configurations for all three entities, so the `EFCoreEntry` entity remains in the model even when command tracking is disabled. The PostgreSQL configuration stores structured properties as `jsonb`; see the [reference](https://github.com/adamfoneil/ShambleLog/blob/main/REFERENCE.md#using-another-database-provider) for notes on other providers.
 
 ### 2. Register the context and provider
 
@@ -45,15 +43,15 @@ In `Program.cs`, configure the connection string through your normal configurati
 
 ```csharp
 using Microsoft.EntityFrameworkCore;
-using ShambleLog.Core;
 using ShambleLog.Core.Middleware;
+using ShambleLog.PostgreSQL;
 
 var connectionString = builder.Configuration.GetConnectionString("Local")
     ?? throw new InvalidOperationException("Connection string 'Local' is required.");
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(connectionString));
-builder.Logging.AddShambleLog<ApplicationDbContext>(options =>
+builder.Logging.AddShambleLogPostgreSQL<ApplicationDbContext>(options =>
     options.TrackEFCoreQueries());
 ```
 
@@ -78,10 +76,10 @@ Category levels are seeded from `Logging:LogLevel` on startup, without overwriti
 
 ### Optional features
 
-Configure these on the same `AddShambleLog` call when needed:
+Configure these on the same `AddShambleLogPostgreSQL` call when needed:
 
 ```csharp
-builder.Logging.AddShambleLog<ApplicationDbContext>(options => options
+builder.Logging.AddShambleLogPostgreSQL<ApplicationDbContext>(options => options
     .TrackEFCoreQueries()
     .WithRetentionPeriod(new RetentionPeriodOptions
     {
