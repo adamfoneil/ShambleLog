@@ -78,6 +78,19 @@
                         @entry.Message
                         <CopyButton Value="@entry.Message" class="ms-2" />
                     }
+                    @if (TraceSelected.HasDelegate)
+                    {
+                        @foreach (var key in CorrelationProperties)
+                        {
+                            if (GetTraceFilter(entry, key) is { } filter)
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-secondary ms-2"
+                                        title="@filter" @onclick="() => TraceSelected.InvokeAsync(filter)" @onclick:stopPropagation>
+                                    Trace by @key
+                                </button>
+                            }
+                        }
+                    }
                 </div>
                 @if (hasEFCoreEntries)
                 {
@@ -139,6 +152,9 @@
 @code {
     [Parameter] public LogEntry[] Data { get; set; } = [];
     [Parameter] public bool HasDateFilter { get; set; }
+    [Parameter] public EventCallback<string> TraceSelected { get; set; }
+
+    private static readonly string[] CorrelationProperties = ["RequestId", "TraceId"];
 
     private readonly HashSet<long> _expandedRows = [];
     private readonly List<string> _pinnedProperties = [];
@@ -165,6 +181,22 @@
 
     private static string? GetPropertyValue(LogEntry entry, string property) =>
         entry.Properties.TryGetValue(property, out var value) ? FormatPropertyValue(value) : null;
+
+    private static string? GetTraceFilter(LogEntry entry, string key)
+    {
+        entry.Properties.TryGetValue(key, out var property);
+        var value = property switch
+        {
+            string text => text,
+            JsonElement { ValueKind: JsonValueKind.String } element => element.GetString(),
+            _ => null
+        };
+        // The property filter interprets a leading minus as exclusion, even inside quotes.
+        if (string.IsNullOrWhiteSpace(value) || value.StartsWith('-'))
+            return null;
+
+        return $"{key}:{(value != value.Trim() || value.IndexOfAny([',', '"']) >= 0 ? JsonSerializer.Serialize(value) : value)}";
+    }
 
     private static string? FormatPropertyValue(object? value) => value switch
     {

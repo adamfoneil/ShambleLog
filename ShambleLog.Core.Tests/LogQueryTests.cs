@@ -209,6 +209,29 @@ public sealed class LogQueryTests
     }
 
     [TestMethod]
+    [DataRow("RequestId", "0HN123:00000001", "RequestId:0HN123:00000001")]
+    [DataRow("TraceId", "operation,\"abc\"", "TraceId:\"operation,\\\"abc\\\"\"")]
+    public async Task LogQuery_FiltersCorrelatedEntriesInChronologicalOrder(string key, string value, string filter)
+    {
+        await using var db = CreateContext();
+        var date = new DateTime(2026, 1, 15, 0, 0, 0, DateTimeKind.Utc);
+        var completion = Entry(1, date.AddSeconds(3), "request completed");
+        completion.Properties[key] = value;
+        var other = Entry(2, date.AddSeconds(2), "unrelated request");
+        other.Properties[key] = "unrelated";
+        var start = Entry(3, date, "request started");
+        start.Properties[key] = value;
+        db.LogEntries.AddRange(completion, other, start);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var criteria = new LogQuery.Criteria { PropertiesContain = filter, TimeExpression = "asc" };
+        var entries = await new LogQuery(db).ExecuteAsync(criteria, 0, 50);
+
+        CollectionAssert.AreEqual(new long[] { 3, 1 }, entries.Select(entry => entry.Id).ToArray());
+    }
+
+    [TestMethod]
     public async Task LogQuery_RejectsMalformedPropertyFiltersInBothQueryTypes()
     {
         await using var db = CreateContext();

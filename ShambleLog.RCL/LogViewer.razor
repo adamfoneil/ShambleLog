@@ -33,7 +33,7 @@
         {
             <div class="text-danger" role="alert">@_filterError</div>
         }
-        <LogEntries Data="_logEntries" HasDateFilter="_appliedDate.HasValue" />
+        <LogEntries Data="_logEntries" HasDateFilter="_appliedDate.HasValue" TraceSelected="SelectTrace" />
     </section>
 </div>
 
@@ -85,6 +85,13 @@
             default:
                 throw new ArgumentOutOfRangeException(nameof(selection), selection.Type, "Unknown EF Core metric type.");
         }
+        return FiltersChanged();
+    }
+
+    private Task SelectTrace(string filter)
+    {
+        _criteria = new() { PropertiesContain = filter, TimeExpression = "asc" };
+        _efCoreCriteria = null;
         return FiltersChanged();
     }
 
