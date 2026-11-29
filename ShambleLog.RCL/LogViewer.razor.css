@@ -1,10 +1,37 @@
 .log-viewer {
-    display:grid;
-    grid-template-columns:1fr 4fr
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 4fr);
+    transition: grid-template-columns 200ms ease;
+}
+
+.log-viewer.sidebar-collapsed {
+    grid-template-columns: minmax(0, 0fr) minmax(0, 5fr);
+}
+
+.sidebar-collapsed > .sidebar {
+    animation: collapse-sidebar 0s 200ms forwards;
+}
+
+@keyframes collapse-sidebar {
+    to { max-height: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .log-viewer {
+        transition: none;
+    }
+
+    .sidebar-collapsed > .sidebar {
+        animation-delay: 0s;
+    }
 }
 
 .log-viewer > section {
     min-width: 0;
+}
+
+.sidebar {
+    overflow: clip;
 }
 
 .log-viewer > section:first-child {

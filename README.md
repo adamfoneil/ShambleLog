@@ -135,7 +135,7 @@ Add the viewer to a page:
 <LogViewer CategoryLevelQuery="CategoryLevelQuery" Queries="Queries" EFCoreEnabled="true" />
 ```
 
-`EFCoreEnabled` shows the EF Core metrics sidebar; use it with command tracking and `IEFCoreLoggingDbContext` as configured above. Otherwise omit the parameter. The viewer can filter logs by date, category, level, message, properties, and EF Core command details.
+`EFCoreEnabled` shows the EF Core metrics sidebar; use it with command tracking and `IEFCoreLoggingDbContext` as configured above. Otherwise omit the parameter. The viewer can filter logs by date, category, level, message, properties, and EF Core command details. Use the button at the left of the viewer's main area to collapse or expand the sidebar without clearing its state or the active filters.
 
 The Categories panel also shows **Blocked categories** observed by ShambleLog's database category-level gate on the current application instance since startup, including categories with no persisted logs. Click the panel's **Refresh** to update this list. Each row identifies the effective blocking rule and offers **Allow Information**, **Allow Debug**, or another observed blocked level. These actions update or create a specific category rule without lowering its parent rule; newly created rules are marked Temporary. Once a level is allowed it disappears from the blocked list. Previously rejected messages cannot be recovered, and these observations do not follow the viewer's date filters or include messages rejected before reaching ShambleLog.
 

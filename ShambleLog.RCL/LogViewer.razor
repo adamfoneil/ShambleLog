@@ -4,25 +4,34 @@
 @using ShambleLog.RCL.Widgets
 @implements IDisposable
 
-<div class="log-viewer">
-    <section class="me-2">
-        <RadzenAccordion>
-            <Items>
-                <RadzenAccordionItem Text="Categories">
-                    <Categories CategoryLevelQuery="CategoryLevelQuery" Queries="Queries" Date="_criteria.Date" TimeExpression="@_criteria.TimeExpression" CategorySelected="SelectCategory" CategoryLevelSelected="SelectCategoryLevel" />
-                </RadzenAccordionItem>
-                <RadzenAccordionItem Text="EF Core" Visible="EFCoreEnabled">
-                    @if (EFCoreEnabled)
-                    {
-                        <EFCore Queries="Queries" Date="_criteria.Date" TimeExpression="@_criteria.TimeExpression" MetricSelected="SelectEFCoreMetric" />
-                    }
-                </RadzenAccordionItem>
-            </Items>
-        </RadzenAccordion>
+<div class="log-viewer @(_sidebarCollapsed ? "sidebar-collapsed" : null)">
+    <section class="sidebar" inert="@(_sidebarCollapsed ? "" : null)" aria-hidden="@(_sidebarCollapsed ? "true" : "false")">
+        <div class="me-2">
+            <RadzenAccordion>
+                <Items>
+                    <RadzenAccordionItem Text="Categories">
+                        <Categories CategoryLevelQuery="CategoryLevelQuery" Queries="Queries" Date="_criteria.Date" TimeExpression="@_criteria.TimeExpression" CategorySelected="SelectCategory" CategoryLevelSelected="SelectCategoryLevel" />
+                    </RadzenAccordionItem>
+                    <RadzenAccordionItem Text="EF Core" Visible="EFCoreEnabled">
+                        @if (EFCoreEnabled)
+                        {
+                            <EFCore Queries="Queries" Date="_criteria.Date" TimeExpression="@_criteria.TimeExpression" MetricSelected="SelectEFCoreMetric" />
+                        }
+                    </RadzenAccordionItem>
+                </Items>
+            </RadzenAccordion>
+        </div>
     </section>
 
     <section class="ms-2">
         <div class="d-flex align-items-start justify-content-between">
+            <button type="button" class="btn btn-outline-secondary me-2 flex-shrink-0" @onclick="ToggleSidebar"
+                    aria-expanded="@(!_sidebarCollapsed)" aria-label="@(_sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar")"
+                    title="@(_sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar")">
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="@(_sidebarCollapsed ? "M6 3l5 5-5 5" : "M10 3L5 8l5 5")" />
+                </svg>
+            </button>
             <FilterBar @bind-Criteria="_criteria" @bind-Criteria:after="FiltersChanged" @bind-EFCoreCriteria="_efCoreCriteria" @bind-EFCoreCriteria:after="FiltersChanged" />
             <div class="d-flex align-items-center flex-shrink-0">
                 <RadzenButton Icon="refresh" Text="Refresh" BusyText="Refresh" Click="Refresh" IsBusy="@(_refreshCancellation is not null)" class="me-2" />
@@ -40,6 +49,7 @@
 @code {
     private const int PageSize = 50;
     private int _page;
+    private bool _sidebarCollapsed;
 
     private LogQuery.Criteria _criteria = new();
     private LogQuery.EFCoreCriteria? _efCoreCriteria;
@@ -57,6 +67,8 @@
     {
         await Refresh();
     }
+
+    private void ToggleSidebar() => _sidebarCollapsed = !_sidebarCollapsed;
 
     private Task SelectCategory(string category)
     {
