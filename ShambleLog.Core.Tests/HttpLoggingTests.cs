@@ -42,6 +42,7 @@ public sealed class HttpLoggingTests(TestContext testContext)
         var before = entries.Single(entry => entry.Message == "Before authentication");
         var during = entries.Single(entry => entry.Message == "During request");
         var completion = entries.Single(entry => entry.Template.StartsWith("HTTP {Method}"));
+        Assert.AreEqual("ShambleLog.Core.HttpRequestLog", completion.Category);
         Assert.IsFalse(before.Properties.ContainsKey("IdentityUser"));
         Assert.AreEqual("alice", Property(during, "IdentityUser").GetString());
         Assert.AreEqual("bob", Property(completion, "IdentityUser").GetString());
