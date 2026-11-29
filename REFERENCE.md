@@ -197,7 +197,9 @@ Creating migrations does not require a live database; applying them does. Keep d
 
 ## Publishing ShambleLog.Core
 
-Configure NuGet trusted publishing for the repository and set the repository Actions secret `NUGET_USER`. Update the `Version` in `ShambleLog.Core\ShambleLog.Core.csproj` to an unpublished version and commit it. In GitHub Actions, manually run **Publish ShambleLog.Core** on the desired branch or tag. The workflow tests, packs, and publishes the version in that revision; its push command skips duplicate versions.
+Configure NuGet trusted publishing for the repository and set the repository Actions secret `NUGET_USER`. Increment the `Version` in `ShambleLog.Core\ShambleLog.Core.csproj` to an unpublished version appropriate for the change (patch for compatible fixes, minor for compatible features, major for breaking changes), then commit and push the intended changes. In GitHub Actions, manually run **Publish ShambleLog.Core** (`.github\workflows\publish-core.yml`) on that branch or tag and check that it succeeds. The workflow tests, packs, and publishes the version in that revision; its push command skips duplicate versions, so verify the version is new before running it.
+
+NuGet.org feed propagation can take time after publication. Before updating dependent projects, wait for the exact version to be listed and verify it can be restored from NuGet.org without relying on a cached copy. Use the published package for dependent projects.
 
 ## Tests
 

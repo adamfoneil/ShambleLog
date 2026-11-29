@@ -2,8 +2,11 @@
 
 ## Core changes
 
-- If a requested change requires modifying `ShambleLog.Core`, stop and warn the user before making that change or implementing work that depends on it. Describe the required Core change and ask the user to make it and publish the updated `ShambleLog.Core` package first.
-- Do not modify Core or publish the package on the user's behalf. Resume dependent work only after the user confirms that the updated package has been published; use the published package rather than relying on an unpublished Core change.
+- Changes to `ShambleLog.Core` are allowed. When publishing a new Core package, increment the `Version` in `ShambleLog.Core\ShambleLog.Core.csproj` to an unpublished version appropriate for the change (patch for compatible fixes, minor for compatible features, major for breaking changes). Run the publishing workflow's Release test command against the current sources before publishing.
+- When publishing, commit and push the intended Core changes and version to the branch or tag to publish, without including unrelated work. Manually dispatch **Publish ShambleLog.Core** (`.github\workflows\publish-core.yml`) for that revision and check that the workflow succeeds. It uses NuGet trusted publishing; do not publish from a local build or expose credentials.
+- The workflow skips duplicate versions, so a successful run alone does not establish that it published the intended build. Verify the version is new before publishing; do not treat an existing package as the new build.
+- After publication, wait for the exact version to be listed on NuGet.org and verify it can be restored from NuGet.org without relying on a cached copy. Feed propagation can take time; retry with a bounded wait and report the blocker if the workflow fails, publication cannot be verified, or the package remains unavailable.
+- Once available, update dependent package references and validate the dependent changes using the published package. Do not rely on an unpublished Core change or a local package as the final dependency.
 
 ## Internal EF Core queries
 
