@@ -7,7 +7,7 @@
 @inject SuppressedCategoryTracker SuppressedCategories
 
 @{
-    var groups = CategorySummaryProjection.Build(_rules, _summaries);
+    var groups = CategorySearch.Filter(CategorySummaryProjection.Build(_rules, _summaries), _search);
     var blockedGroups = CategorySummaryProjection.Build(_rules,
         _suppressed.Select(item => item.Category).Distinct()
             .Select(category => new CategorySummaryQuery.Result { Category = category }).ToArray());
@@ -18,7 +18,7 @@
         Levels = _suppressed.Where(item => item.Category == summary.Result.Category
                 && item.SuppressedLevel < group.CategoryLevel.Level)
             .Select(item => item.SuppressedLevel).Distinct().Order().ToArray()
-    })).Where(item => item.Levels.Length > 0).OrderBy(item => item.Category).ToArray();
+    })).Where(item => item.Levels.Length > 0 && CategorySearch.Matches(item.Category, _search)).OrderBy(item => item.Category).ToArray();
     RenderFragment editor = @<div class="d-flex flex-wrap align-items-end gap-2">
         <label>Category
             <input class="form-control form-control-sm" @bind="_editing!.Category" disabled="@(IsDefault(_originalCategory) || _busy)" />
@@ -43,6 +43,7 @@
 }
 
 <div class="d-flex gap-2 mb-2">
+    <RadzenTextBox @bind-Value="_search" Immediate="true" Placeholder="Search categories" aria-label="Search categories" />
     <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="Refresh" disabled="@_busy">Refresh</button>
 </div>
 @if (_error is not null && _editing is null)
@@ -54,7 +55,7 @@
     <p class="small text-muted mb-2">Observed on this application instance since startup, independent of date filters. Allow captures future logs only.</p>
     @if (blocked.Length == 0)
     {
-        <p class="small text-muted mb-0">No observed categories are blocked by the current rules.</p>
+        <p class="small text-muted mb-0">@(string.IsNullOrWhiteSpace(_search) ? "No observed categories are blocked by the current rules." : "No blocked categories match the search.")</p>
     }
     @foreach (var item in blocked)
     {
@@ -146,6 +147,7 @@
     private CategoryLevel[] _rules = [];
     private CategorySummaryQuery.Result[] _summaries = [];
     private (string Category, LogLevel SuppressedLevel)[] _suppressed = [];
+    private string? _search;
     private CategoryLevel? _editing;
     private string? _originalCategory;
     private string? _error;

@@ -19,6 +19,7 @@
     <Using Include="Microsoft.Extensions.Logging" />
     <Compile Include="..\Demo\FakePaymentService.cs" Link="Demo\FakePaymentService.cs" />
     <Compile Include="..\Demo\PaymentApi.cs" Link="Demo\PaymentApi.cs" />
+    <Compile Include="..\ShambleLog.RCL\CategorySearch.cs" Link="CategorySearch.cs" />
   </ItemGroup>
 
   <ItemGroup>
