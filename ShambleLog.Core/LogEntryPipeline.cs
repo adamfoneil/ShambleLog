@@ -53,7 +53,7 @@ public sealed class ShambleLogBuilder
 
     public ShambleLogBuilder WithHttpRequestLogging()
     {
-        Services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, RequestLoggingStartupFilter>());
+        Services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, HttpRequestLog>());
         return this;
     }
 

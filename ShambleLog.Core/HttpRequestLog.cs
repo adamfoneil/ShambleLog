@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace ShambleLog.Core;
 
-internal sealed class RequestLoggingStartupFilter(ILogger<RequestLoggingStartupFilter> logger) : IStartupFilter
+internal sealed class HttpRequestLog(ILogger<HttpRequestLog> logger) : IStartupFilter
 {
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
     {
