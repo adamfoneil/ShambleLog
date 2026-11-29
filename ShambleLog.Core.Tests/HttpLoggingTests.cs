@@ -22,10 +22,11 @@ namespace ShambleLog.Core.Tests;
 public sealed class HttpLoggingTests(TestContext testContext)
 {
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
+    [DataRow(false, "demo-order")]
+    [DataRow(true, "demo-order")]
+    [DataRow(true, "demo-order\r\nforged log")]
     [Timeout(15000, CooperativeCancellation = true)]
-    public async Task PaymentApi_LogsChronologicalRequestTrace(bool shouldThrow)
+    public async Task PaymentApi_LogsChronologicalRequestTrace(bool shouldThrow, string reference)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");
@@ -40,7 +41,8 @@ public sealed class HttpLoggingTests(TestContext testContext)
         await app.StartAsync(testContext.CancellationToken);
         using var client = CreateClient(app);
         using var response = await client.PostAsync($"/api/payments?throw={shouldThrow}",
-            new StringContent("""{"reference":"demo-order","amount":12.50}""", System.Text.Encoding.UTF8, "application/json"),
+            new StringContent(JsonSerializer.Serialize(new PaymentRequest(reference, 12.50m)),
+                System.Text.Encoding.UTF8, "application/json"),
             testContext.CancellationToken);
         Assert.AreEqual(shouldThrow ? System.Net.HttpStatusCode.InternalServerError : System.Net.HttpStatusCode.OK,
             response.StatusCode);
@@ -56,6 +58,8 @@ public sealed class HttpLoggingTests(TestContext testContext)
         var service = entries.Single(entry => entry.Template.StartsWith("Processing fake payment"));
         var completion = entries.Single(entry => entry.Template.StartsWith("HTTP {Method}"));
         Assert.AreEqual(requestId, Property(service, "RequestId").GetString());
+        Assert.AreEqual(JsonSerializer.Serialize(reference), Property(service, "Reference").GetString());
+        Assert.IsFalse(service.Message.Contains('\r') || service.Message.Contains('\n'));
         Assert.AreEqual(requestId, Property(completion, "RequestId").GetString());
         Assert.AreEqual(shouldThrow ? 500 : 200, Property(completion, "StatusCode").GetInt32());
         Assert.IsFalse(completion.Properties.ContainsKey("RequestBody"));
@@ -65,7 +69,10 @@ public sealed class HttpLoggingTests(TestContext testContext)
         Assert.AreEqual(requestId, Property(result, "RequestId").GetString());
         Assert.AreEqual(shouldThrow ? LogLevel.Error : LogLevel.Information, result.Level);
         if (shouldThrow)
+        {
             StringAssert.Contains(result.Exception!, "Simulated payment failure");
+            Assert.IsFalse(result.Message.Contains('\r') || result.Message.Contains('\n'));
+        }
 
         await using var scope = app.Services.CreateAsyncScope();
         var query = new ClientSideLogQuery(scope.ServiceProvider.GetRequiredService<TestDbContext>());

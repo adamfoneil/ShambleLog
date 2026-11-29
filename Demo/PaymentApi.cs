@@ -19,7 +19,7 @@ public static class PaymentApi
             }
             catch (InvalidOperationException ex)
             {
-                logger.LogError(ex, "Fake payment failed for {Reference}", payment.Reference);
+                logger.LogError(ex, "Fake payment failed for {Reference}", JsonSerializer.Serialize(payment.Reference));
                 return Results.Problem("Simulated payment failure", statusCode: StatusCodes.Status500InternalServerError);
             }
         });
