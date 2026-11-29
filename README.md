@@ -18,7 +18,7 @@ ShambleLog is an `ILogger<T>` provider that writes structured logs to an EF Core
 
 ## Set up logging with PostgreSQL
 
-The current source targets .NET 11 and EF Core 11. Reference the `ShambleLog.Core` and `ShambleLog.PostgreSQL` NuGet packages. `ShambleLog.PostgreSQL` is the only database provider currently implemented and depends on `Npgsql.EntityFrameworkCore.PostgreSQL` (the EF Core PostgreSQL provider). It supplies entity configurations and a query implementation, not a preconfigured context. Preview packages may require the `--prerelease` option when installing. The example below follows the Demo and enables optional EF Core command tracking.
+The current source targets .NET 11 and EF Core 11. Install the [ShambleLog.Core](https://www.nuget.org/packages/ShambleLog.Core) and [ShambleLog.PostgreSQL](https://www.nuget.org/packages/ShambleLog.PostgreSQL) NuGet packages. `ShambleLog.PostgreSQL` is the only database provider currently implemented and depends on `Npgsql.EntityFrameworkCore.PostgreSQL` (the EF Core PostgreSQL provider). It supplies entity configurations and a query implementation, not a preconfigured context. Preview packages may require the `--prerelease` option when installing. The example below follows the Demo and enables optional EF Core command tracking.
 
 ### 1. Add the entities to your context
 
@@ -103,7 +103,7 @@ Retention, HTTP request logging, and identity capture are opt-in. The HTTP featu
 
 ## Add the Blazor viewer
 
-The viewer is optional. The current `ShambleLog.RCL` is a Razor class library project in this repository; the Demo references it directly. Reference that project in your Blazor app along with the Core and PostgreSQL dependencies. Register Radzen and enable the viewer's query services in the same `AddShambleLog` call as in the Demo:
+The viewer is optional. Install the [ShambleLog.RCL](https://www.nuget.org/packages/ShambleLog.RCL) NuGet package alongside the Core and PostgreSQL packages. The Demo is a source example; consuming applications should use the published packages rather than reference repository projects. Register Radzen and enable the viewer's query services in the same `AddShambleLog` call as in the Demo:
 
 ```csharp
 using Radzen;
