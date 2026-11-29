@@ -22,6 +22,7 @@ builder.Services.AddDbContextFactory<ApplicationDbContext>(options => options.Us
 
 builder.Logging.AddShambleLog<ApplicationDbContext>(options => options
     .TrackEFCoreQueries()
+    .WithHttpRequestLogging()
     .WithBlazorUI<PostgreSQLLogQuery>(builder.Services));
 
 var app = builder.Build();
