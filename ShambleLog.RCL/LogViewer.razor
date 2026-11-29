@@ -24,7 +24,10 @@
     <section class="ms-2">
         <div class="d-flex align-items-start justify-content-between">
             <FilterBar @bind-Criteria="_criteria" @bind-Criteria:after="FiltersChanged" @bind-EFCoreCriteria="_efCoreCriteria" @bind-EFCoreCriteria:after="FiltersChanged" />
-            <Pager @bind-Value="_page" Change="Refresh" />
+            <div class="d-flex align-items-center flex-shrink-0">
+                <RadzenButton Icon="refresh" Text="Refresh" BusyText="Refresh" Click="Refresh" IsBusy="@(_refreshCancellation is not null)" class="me-2" />
+                <Pager @bind-Value="_page" Change="Refresh" />
+            </div>
         </div>
         @if (_filterError is not null)
         {
