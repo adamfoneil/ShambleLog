@@ -3,7 +3,64 @@
 @using ShambleLog.RCL
 @inject CategoryLevelQuery CategoryLevelQuery
 @inject ScopedQueryRunner Queries
+@inject IJSRuntime JS
+@inject ILogger<Home> Logger
 
 <PageTitle>Home</PageTitle>
 
+<section class="mb-4" aria-labelledby="payment-demo-heading">
+    <h1 id="payment-demo-heading">Payment trace demo</h1>
+    <p>Send a fake payment of 12.50 to generate a request trace. No real payment is made.</p>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-primary" disabled="@_isSending" @onclick="() => SendPaymentAsync(false)">Send payment</button>
+        <button type="button" class="btn btn-outline-danger" disabled="@_isSending" @onclick="() => SendPaymentAsync(true)">Simulate payment failure</button>
+    </div>
+    @if (_status is not null)
+    {
+        <p class="mt-2 @(_hasError ? "text-danger" : "text-success")" role="status">@_status</p>
+    }
+    <p class="mt-2 text-muted">
+        After sending, click Refresh below (logs are written in the background). Clear any previous filters,
+        find the payment reference, and click Trace by RequestId to see its API, service, and HTTP completion entries in order.
+    </p>
+</section>
+
 <LogViewer CategoryLevelQuery="CategoryLevelQuery" Queries="Queries" EFCoreEnabled="true" />
+
+@code {
+    private bool _isSending;
+    private bool _hasError;
+    private string? _status;
+
+    private async Task SendPaymentAsync(bool shouldThrow)
+    {
+        if (_isSending)
+            return;
+
+        _isSending = true;
+        _hasError = false;
+        var payment = new PaymentRequest($"demo-{Guid.NewGuid():N}", 12.50m);
+        _status = $"Sending payment {payment.Reference}...";
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./payment-demo.js");
+            var result = await module.InvokeAsync<PaymentResult>("sendPayment", payment, shouldThrow);
+            _hasError = result.StatusCode is < 200 or >= 300;
+            _status = _hasError
+                ? $"Payment {payment.Reference}: HTTP {result.StatusCode} - {result.Detail}"
+                : $"Payment {payment.Reference}: HTTP {result.StatusCode} - receipt {result.Receipt}.";
+        }
+        catch (JSException ex)
+        {
+            Logger.LogError(ex, "Could not call the fake payment API for {Reference}", payment.Reference);
+            _hasError = true;
+            _status = $"Could not send payment {payment.Reference}: {ex.Message}";
+        }
+        finally
+        {
+            _isSending = false;
+        }
+    }
+
+    public sealed record PaymentResult(int StatusCode, string? Receipt, string? Detail);
+}

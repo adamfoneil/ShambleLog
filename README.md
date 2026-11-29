@@ -149,6 +149,12 @@ dotnet run --project Demo
 
 Creating a migration does not require a live database; applying it does. If you have already created the migration, skip the first command.
 
+### Try a payment trace
+
+On Home, click **Send payment** or **Simulate payment failure**. Both make a real browser POST to `api/payments` with a unique demo reference and an amount of 12.50; no real payment is made. The result shows the reference and either a receipt (HTTP 200) or the simulated error (HTTP 500).
+
+Clear any previous viewer filters and click **Refresh** after the background writer has persisted the logs. Find the payment reference, then click **Trace by RequestId** on its log entry. The viewer shows the API request, service processing, acceptance or failure, and HTTP completion entries for that request in chronological order. If entries are missing, check that the `Demo` and `ShambleLog.Core.HttpRequestLog` categories allow `Information` logs.
+
 ## More information
 
 See the [detailed reference](https://github.com/adamfoneil/ShambleLog/blob/main/REFERENCE.md) for custom providers, retention, HTTP logging, middleware, query syntax, category management, and writer behavior.
