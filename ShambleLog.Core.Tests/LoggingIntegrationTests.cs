@@ -38,13 +38,51 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
         Assert.AreEqual("Hello world 42", entry.Message);
         Assert.AreEqual(exception.ToString(), entry.Exception);
         Assert.AreEqual(DateTimeKind.Utc, entry.Timestamp.Kind);
-        Assert.HasCount(5, entry.Properties);
+        Assert.HasCount(6, entry.Properties);
+        Assert.AreEqual(7, Property(entry, "ScopeId").GetInt32());
         Assert.AreEqual("world", Property(entry, "Name").GetString());
         Assert.AreEqual(42, Property(entry, "Count").GetInt32());
         Assert.AreEqual(12, Property(entry, "EventId").GetInt32());
         Assert.AreEqual("Test", Property(entry, "EventName").GetString());
         var scopes = Property(entry, "Scopes").EnumerateArray().Select(value => value.GetString()).ToArray();
         Assert.AreEqual("Scope 7", Assert.ContainsSingle(scopes));
+    }
+
+    [TestMethod]
+    [Timeout(10000, CooperativeCancellation = true)]
+    public async Task Log_StructuredScopes_UseInnerThenMessagePropertiesAndDoNotLeak()
+    {
+        using var host = CreateHost();
+        await host.StartAsync(testContext.CancellationToken);
+        var logger = host.Services.GetRequiredService<ILogger<LoggingIntegrationTests>>();
+        var mutable = new System.Text.StringBuilder("original");
+        using (logger.BeginScope(new Dictionary<string, object?>
+        {
+            ["TraceId"] = "outer",
+            ["Value"] = "scope",
+            ["Mutable"] = mutable,
+            ["EventId"] = 99,
+            ["{OriginalFormat}"] = "scope template"
+        }))
+        {
+            using (logger.BeginScope("Trace {TraceId}", "inner"))
+                logger.LogWarning("Value {Value}", "message");
+            mutable.Append(" changed");
+            logger.LogWarning("Outer");
+        }
+        logger.LogWarning("Outside");
+        await host.StopAsync(testContext.CancellationToken);
+
+        var entries = await ReadEntriesAsync(host);
+        var inner = entries.Single(entry => entry.Message == "Value message");
+        Assert.AreEqual("inner", Property(inner, "TraceId").GetString());
+        Assert.AreEqual("message", Property(inner, "Value").GetString());
+        Assert.AreEqual("Value {Value}", inner.Template);
+        Assert.IsFalse(inner.Properties.ContainsKey("EventId"));
+        Assert.IsFalse(inner.Properties.ContainsKey("{OriginalFormat}"));
+        Assert.AreEqual("original", Property(inner, "Mutable").GetString());
+        Assert.AreEqual("outer", Property(entries.Single(entry => entry.Message == "Outer"), "TraceId").GetString());
+        Assert.IsFalse(entries.Single(entry => entry.Message == "Outside").Properties.ContainsKey("TraceId"));
     }
 
     [TestMethod]

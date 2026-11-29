@@ -11,6 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddRadzenComponents();
+builder.Services.AddTransient<FakePaymentService>();
 
 var connectionString = builder.Configuration.GetConnectionString("Local");
 if (string.IsNullOrWhiteSpace(connectionString))
@@ -38,6 +39,7 @@ app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages:
 app.UseHttpsRedirection();
 
 app.MapStaticAssets();
+app.MapPaymentApi();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

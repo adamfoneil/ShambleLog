@@ -38,6 +38,20 @@ public sealed class ShambleLogLoggerProvider(LogEntryQueue queue, IEnumerable<Id
                 Exception = exception?.ToString()
             };
 
+            var scopes = new List<string>();
+            scopeProvider().ForEachScope((scope, _) =>
+            {
+                scopes.Add(Convert.ToString(scope, CultureInfo.InvariantCulture) ?? string.Empty);
+                if (scope is IEnumerable<KeyValuePair<string, object?>> scopeProperties)
+                {
+                    foreach (var property in scopeProperties)
+                    {
+                        if (property.Key is not ("{OriginalFormat}" or "EventId" or "EventName" or "Scopes"))
+                            entry.Properties[property.Key] = SnapshotValue(property.Value);
+                    }
+                }
+            }, scopes);
+
             var hasTemplate = false;
             if (state is IEnumerable<KeyValuePair<string, object?>> properties)
             {
@@ -63,8 +77,6 @@ public sealed class ShambleLogLoggerProvider(LogEntryQueue queue, IEnumerable<Id
                     entry.Properties["EventName"] = eventId.Name;
             }
 
-            var scopes = new List<string>();
-            scopeProvider().ForEachScope((scope, list) => list.Add(Convert.ToString(scope, CultureInfo.InvariantCulture) ?? string.Empty), scopes);
             if (scopes.Count > 0)
                 entry.Properties["Scopes"] = scopes;
 
