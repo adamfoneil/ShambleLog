@@ -147,6 +147,8 @@ The log viewer displays timestamps in the host's local time, using `ddd M/d/yy` 
 
 The viewer's Refresh button reloads the log entries using the current filters and page. It indicates when the log query is running, including queries triggered by filtering or paging; the sidebar summaries have separate refresh controls.
 
+When criteria are active, the FilterBar shows **Filters active** and a **Clear filters** link. Clearing resets all log criteria, including the time expression and any template filter, and disables and collapses EF Core filtering. The viewer returns to the first page and reloads the results. An expanded EF Core filter row counts as active even when its fields are empty.
+
 Select **Trace by RequestId** or **Trace by TraceId** on a log entry to view entries with the same correlation property. This replaces the current filters (including EF Core filters), returns to the first page, and sets the time expression to `asc` so the oldest entries appear first. The action requires a nonblank string property; values starting with `-` are not offered because the property filter treats them as exclusions.
 
 The Demo exposes `POST /api/payments` with a JSON body such as `{"reference":"demo-order","amount":12.50}`. Add `?throw=true` to simulate a service failure (HTTP 500); omit it or use `?throw=false` for success. The handler logs the bound request body and the `throw` flag, the fake service logs its progress, and the catch block logs the error, all under the built-in HTTP `RequestId`. The HTTP completion logger still excludes bodies and query strings. Use only synthetic data: this endpoint deliberately logs its payload and does not perform real payments.

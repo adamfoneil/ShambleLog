@@ -137,6 +137,8 @@ Add the viewer to a page:
 
 `EFCoreEnabled` shows the EF Core metrics sidebar; use it with command tracking and `IEFCoreLoggingDbContext` as configured above. Otherwise omit the parameter. The viewer can filter logs by date, category, level, message, properties, and EF Core command details.
 
+The Categories panel also shows **Blocked categories** observed by ShambleLog's database category-level gate on the current application instance since startup, including categories with no persisted logs. Click the panel's **Refresh** to update this list. Each row identifies the effective blocking rule and offers **Allow Information**, **Allow Debug**, or another observed blocked level. These actions update or create a specific category rule without lowering its parent rule; newly created rules are marked Temporary. Once a level is allowed it disappears from the blocked list. Previously rejected messages cannot be recovered, and these observations do not follow the viewer's date filters or include messages rejected before reaching ShambleLog.
+
 ## Run the Demo
 
 Configure `ConnectionStrings:Local` for a reachable PostgreSQL database. The Demo's design-time context factory reads `Demo\appsettings.json` from the built output, not environment-specific configuration or environment variables; do not commit credentials. With `dotnet-ef` 11.0.0 installed, run from the repository root:

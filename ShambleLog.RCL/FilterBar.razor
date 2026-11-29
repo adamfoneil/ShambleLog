@@ -21,6 +21,12 @@
             <RadzenNumeric @bind-Value="efCoreCriteria.MinElapsedMs" TValue="int?" Change="NotifyEFCoreCriteriaChanged" Min="0" Placeholder="minimum elapsed (ms)" aria-label="EF Core minimum elapsed milliseconds" />
         </div>
     }
+    @if (HasActiveCriteria)
+    {
+        <div class="filter-status">
+            Filters active &middot; <button type="button" class="btn btn-link p-0" @onclick="ClearCriteria">Clear filters</button>
+        </div>
+    }
 </div>
 
 @code {
@@ -29,8 +35,22 @@
     [Parameter] public LogQuery.EFCoreCriteria? EFCoreCriteria { get; set; }
     [Parameter] public EventCallback<LogQuery.EFCoreCriteria?> EFCoreCriteriaChanged { get; set; }
 
+    private bool HasActiveCriteria => Criteria.Date.HasValue || Criteria.Level.HasValue ||
+        !string.IsNullOrWhiteSpace(Criteria.TimeExpression) || !string.IsNullOrWhiteSpace(Criteria.CategoryContains) ||
+        !string.IsNullOrWhiteSpace(Criteria.TemplateContains) || !string.IsNullOrWhiteSpace(Criteria.MessageContains) ||
+        !string.IsNullOrWhiteSpace(Criteria.PropertiesContain) || EFCoreCriteria is not null;
+
     private Task NotifyCriteriaChanged() => CriteriaChanged.InvokeAsync(Criteria);
     private Task NotifyEFCoreCriteriaChanged() => EFCoreCriteriaChanged.InvokeAsync(EFCoreCriteria);
+
+    private Task ClearCriteria()
+    {
+        var hadEFCoreCriteria = EFCoreCriteria is not null;
+        Criteria = new();
+        EFCoreCriteria = null;
+        var criteriaChanged = NotifyCriteriaChanged();
+        return hadEFCoreCriteria ? Task.WhenAll(criteriaChanged, EFCoreCriteriaChanged.InvokeAsync(null)) : criteriaChanged;
+    }
 
     private Task ToggleEFCoreCriteria()
     {
