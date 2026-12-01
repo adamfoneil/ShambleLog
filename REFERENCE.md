@@ -153,7 +153,14 @@ Select **Trace by RequestId** or **Trace by TraceId** on a log entry to view ent
 
 The Demo exposes `POST /api/payments` with a JSON body such as `{"reference":"demo-order","amount":12.50}`. Add `?throw=true` to simulate a service failure (HTTP 500); omit it or use `?throw=false` for success. The handler logs the bound request body and the `throw` flag, the fake service logs its progress, and the catch block logs the error, all under the built-in HTTP `RequestId`. The HTTP completion logger still excludes bodies and query strings. Use only synthetic data: this endpoint deliberately logs its payload and does not perform real payments.
 
-For non-HTTP operations such as Blazor interactions, use a short-lived structured scope, e.g. `logger.BeginScope("Trace {TraceId}", Guid.NewGuid().ToString("N"))`, around the operation and its service calls.
+For short-lived operations such as Blazor interactions, `AddShambleLog` registers `ShambleLog.Core.Trace.TraceIdProvider` as a singleton. Inject it and wrap the operation and its service calls in a scope:
+
+```csharp
+using var scope = traceIdProvider.Start(logger);
+await DoWorkAsync();
+```
+
+The scope supplies `TraceId`, `MethodName`, and `TypeName`; an optional callback can add or change scope properties. IDs are unique within a provider instance but are not guaranteed unique across instances or restarts. `TraceId` can also overlap with distributed tracing properties, and nested scopes or log message properties can override it. Use a GUID-based scope or a separately named property if stronger uniqueness or a distinct distributed trace ID is needed.
 
 `PropertiesContain` uses comma-separated `key:value` pairs, such as `UserId:123, Method:-Get`. All pairs must match; values are strings and match string-valued properties exactly, so `UserId:123` does not match a numeric JSON property. Prefix a value with `-` to exclude matching entries (including entries where the property is absent). Whitespace around keys and unquoted values is trimmed. Quote values to include commas or preserve whitespace, for example `Message:"hello, world"`; quoted values use JSON string escaping, such as `\"` for a quote and `\\` for a backslash. An empty string must be quoted (`Key:""`). Invalid syntax throws `FormatException`; the log viewer displays the error and retains the previous results. This shorthand replaces the previous JSON object syntax and no longer searches numeric, boolean, null, array, or object values.
 

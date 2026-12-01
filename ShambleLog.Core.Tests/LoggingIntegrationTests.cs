@@ -87,6 +87,36 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
 
     [TestMethod]
     [Timeout(10000, CooperativeCancellation = true)]
+    public async Task TraceIdProvider_ScopeFlowsAcrossAwaitAndEndsOnDispose()
+    {
+        using var host = CreateHost();
+        await host.StartAsync(testContext.CancellationToken);
+        var logger = host.Services.GetRequiredService<ILogger<LoggingIntegrationTests>>();
+        var provider = host.Services.GetRequiredService<TraceIdProvider>();
+
+        using (provider.Start(logger, scope => scope["Operation"] = "test"))
+        {
+            logger.LogWarning("Before await");
+            await Task.Yield();
+            logger.LogWarning("After await");
+        }
+        logger.LogWarning("Outside operation");
+        await host.StopAsync(testContext.CancellationToken);
+
+        var entries = await ReadEntriesAsync(host);
+        var before = entries.Single(entry => entry.Message == "Before await");
+        var after = entries.Single(entry => entry.Message == "After await");
+        var traceId = Property(before, "TraceId").GetString();
+        Assert.IsFalse(string.IsNullOrWhiteSpace(traceId));
+        Assert.AreEqual(traceId, Property(after, "TraceId").GetString());
+        Assert.AreEqual("test", Property(after, "Operation").GetString());
+        Assert.AreEqual(nameof(TraceIdProvider_ScopeFlowsAcrossAwaitAndEndsOnDispose), Property(after, "MethodName").GetString());
+        Assert.AreEqual(typeof(LoggingIntegrationTests).FullName, Property(after, "TypeName").GetString());
+        Assert.IsFalse(entries.Single(entry => entry.Message == "Outside operation").Properties.ContainsKey("TraceId"));
+    }
+
+    [TestMethod]
+    [Timeout(10000, CooperativeCancellation = true)]
     public async Task Log_BelowMinimumLevel_DoesNotPersistFilteredEntries()
     {
         using var host = CreateHost();
@@ -461,6 +491,48 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
         var writer = host.Services.GetRequiredService<LogEntryWriter>();
         Assert.AreSame(writer, Assert.ContainsSingle(host.Services.GetServices<IHostedService>().OfType<LogEntryWriter>()));
         Assert.IsEmpty(host.Services.GetServices<IHostedService>().OfType<RetentionPeriodService>());
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void AddShambleLog_RegistersOneTraceIdProviderSharedAcrossScopes(bool registerTwice)
+    {
+        using var host = CreateHost(registerTwice: registerTwice);
+        using var firstScope = host.Services.CreateScope();
+        using var secondScope = host.Services.CreateScope();
+
+        var provider = Assert.ContainsSingle(host.Services.GetServices<TraceIdProvider>());
+        Assert.AreSame(provider, firstScope.ServiceProvider.GetRequiredService<TraceIdProvider>());
+        Assert.AreSame(provider, secondScope.ServiceProvider.GetRequiredService<TraceIdProvider>());
+    }
+
+    [TestMethod]
+    public void AddShambleLog_PreservesExistingTraceIdProviderRegistration()
+    {
+        var existing = new TraceIdProvider();
+        var services = new ServiceCollection();
+        services.AddSingleton(existing);
+        services.AddLogging(logging => logging.AddShambleLog<LoggingTestDbContext>());
+        using var provider = services.BuildServiceProvider();
+
+        Assert.AreSame(existing, Assert.ContainsSingle(provider.GetServices<TraceIdProvider>()));
+    }
+
+    [TestMethod]
+    public void TraceIdProvider_ConcurrentCallsUseDistinctCountersPerDate()
+    {
+        var provider = new TraceIdProvider();
+        var ids = new string[10000];
+        Parallel.For(0, ids.Length, index => ids[index] = provider.NextId());
+
+        var dateAndCounters = ids.Select(id =>
+        {
+            var parts = id.Split('-');
+            Assert.HasCount(3, parts);
+            return (parts[0], parts[2]);
+        }).ToArray();
+        Assert.HasCount(ids.Length, dateAndCounters.Distinct().ToArray());
     }
 
     [TestMethod]
