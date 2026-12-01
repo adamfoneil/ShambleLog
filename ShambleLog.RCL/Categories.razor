@@ -4,21 +4,9 @@
 @using ShambleLog.Core.Entities
 @using ShambleLog.Core.Queries
 @inject ContextMenuService ContextMenuService
-@inject SuppressedCategoryTracker SuppressedCategories
 
 @{
     var groups = CategorySearch.Filter(CategorySummaryProjection.Build(_rules, _summaries), _search);
-    var blockedGroups = CategorySummaryProjection.Build(_rules,
-        _suppressed.Select(item => item.Category).Distinct()
-            .Select(category => new CategorySummaryQuery.Result { Category = category }).ToArray());
-    var blocked = blockedGroups.SelectMany(group => group.Summaries.Select(summary => new
-    {
-        Category = summary.Result.Category,
-        Rule = group.CategoryLevel,
-        Levels = _suppressed.Where(item => item.Category == summary.Result.Category
-                && item.SuppressedLevel < group.CategoryLevel.Level)
-            .Select(item => item.SuppressedLevel).Distinct().Order().ToArray()
-    })).Where(item => item.Levels.Length > 0 && CategorySearch.Matches(item.Category, _search)).OrderBy(item => item.Category).ToArray();
     RenderFragment editor = @<div class="d-flex flex-wrap align-items-end gap-2">
         <label>Category
             <input class="form-control form-control-sm" @bind="_editing!.Category" disabled="@(IsDefault(_originalCategory) || _busy)" />
@@ -50,30 +38,6 @@
 {
     <div class="text-danger" role="alert">@_error</div>
 }
-<details class="border-bottom py-2">
-    <summary><strong>Blocked categories (@blocked.Length)</strong></summary>
-    <p class="small text-muted mb-2">Observed on this application instance since startup, independent of date filters. Allow captures future logs only.</p>
-    @if (blocked.Length == 0)
-    {
-        <p class="small text-muted mb-0">@(string.IsNullOrWhiteSpace(_search) ? "No observed categories are blocked by the current rules." : "No blocked categories match the search.")</p>
-    }
-    @foreach (var item in blocked)
-    {
-        <div class="mb-2" @key="item.Category">
-            <div class="text-break">@item.Category</div>
-            <div class="small text-muted">Blocked by @item.Rule.Category (@item.Rule.Level)</div>
-            <div class="d-flex flex-wrap gap-2 mt-1">
-                @foreach (var level in item.Levels)
-                {
-                    <button type="button" class="btn btn-sm btn-outline-primary" disabled="@_busy"
-                            @onclick="() => SetLevel(item.Category, level)" title="Allow @level logs for @item.Category without changing the parent rule">
-                        Allow @level
-                    </button>
-                }
-            </div>
-        </div>
-    }
-</details>
 @foreach (var group in groups)
 {
     var rule = group.CategoryLevel;
@@ -141,12 +105,13 @@
     [Parameter, EditorRequired] public ScopedQueryRunner Queries { get; set; } = default!;
     [Parameter] public EventCallback<string> CategorySelected { get; set; }
     [Parameter] public EventCallback<(string Category, LogLevel Level)> CategoryLevelSelected { get; set; }
+    [Parameter] public EventCallback RulesChanged { get; set; }
+    [Parameter] public int RulesVersion { get; set; }
     [Parameter] public DateOnly? Date { get; set; }
     [Parameter] public string? TimeExpression { get; set; }
 
     private CategoryLevel[] _rules = [];
     private CategorySummaryQuery.Result[] _summaries = [];
-    private (string Category, LogLevel SuppressedLevel)[] _suppressed = [];
     private string? _search;
     private CategoryLevel? _editing;
     private string? _originalCategory;
@@ -156,15 +121,17 @@
     private bool _initialized;
     private DateOnly? _lastDate;
     private string? _lastTimeExpression;
+    private int _lastRulesVersion;
 
     protected override Task OnParametersSetAsync()
     {
-        if (_initialized && Date == _lastDate && TimeExpression == _lastTimeExpression)
+        if (_initialized && Date == _lastDate && TimeExpression == _lastTimeExpression && RulesVersion == _lastRulesVersion)
             return Task.CompletedTask;
 
         _initialized = true;
         _lastDate = Date;
         _lastTimeExpression = TimeExpression;
+        _lastRulesVersion = RulesVersion;
         return Refresh();
     }
 
@@ -188,7 +155,6 @@
         {
             _rules = rules;
             _summaries = summaries;
-            _suppressed = SuppressedCategories.Snapshot;
         }
     }
 
@@ -214,6 +180,7 @@
     {
         await CategoryLevelQuery.SaveAsync(_editing!, _originalCategory);
         Cancel();
+        await RulesChanged.InvokeAsync();
         await RefreshCore();
     });
 
@@ -221,12 +188,14 @@
     {
         await CategoryLevelQuery.DeleteAsync(rule.Category);
         Cancel();
+        await RulesChanged.InvokeAsync();
         await RefreshCore();
     });
 
     private Task SetLevel(string category, LogLevel level) => Run(async () =>
     {
         await CategoryLevelQuery.SetCategoryLevelAsync(category, level);
+        await RulesChanged.InvokeAsync();
         await RefreshCore();
     });
 

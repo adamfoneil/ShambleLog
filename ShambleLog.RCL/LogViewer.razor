@@ -10,7 +10,10 @@
             <RadzenAccordion>
                 <Items>
                     <RadzenAccordionItem Text="Categories">
-                        <Categories CategoryLevelQuery="CategoryLevelQuery" Queries="Queries" Date="_criteria.Date" TimeExpression="@_criteria.TimeExpression" CategorySelected="SelectCategory" CategoryLevelSelected="SelectCategoryLevel" />
+                        <Categories CategoryLevelQuery="CategoryLevelQuery" Queries="Queries" Date="_criteria.Date" TimeExpression="@_criteria.TimeExpression" CategorySelected="SelectCategory" CategoryLevelSelected="SelectCategoryLevel" RulesVersion="_categoriesRulesVersion" RulesChanged="CategoriesRulesChanged" />
+                    </RadzenAccordionItem>
+                    <RadzenAccordionItem Text="Blocked Categories">
+                        <BlockedCategories CategoryLevelQuery="CategoryLevelQuery" RulesVersion="_blockedRulesVersion" RulesChanged="BlockedRulesChanged" />
                     </RadzenAccordionItem>
                     <RadzenAccordionItem Text="EF Core" Visible="EFCoreEnabled">
                         @if (EFCoreEnabled)
@@ -50,6 +53,8 @@
     private const int PageSize = 50;
     private int _page;
     private bool _sidebarCollapsed;
+    private int _categoriesRulesVersion;
+    private int _blockedRulesVersion;
 
     private LogQuery.Criteria _criteria = new();
     private LogQuery.EFCoreCriteria? _efCoreCriteria;
@@ -69,6 +74,9 @@
     }
 
     private void ToggleSidebar() => _sidebarCollapsed = !_sidebarCollapsed;
+
+    private void CategoriesRulesChanged() => _blockedRulesVersion++;
+    private void BlockedRulesChanged() => _categoriesRulesVersion++;
 
     private Task SelectCategory(string category)
     {
