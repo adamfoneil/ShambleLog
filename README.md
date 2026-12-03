@@ -137,6 +137,8 @@ Add the viewer to a page:
 
 `EFCoreEnabled` shows the EF Core metrics sidebar; use it with command tracking and `IEFCoreLoggingDbContext` as configured above. Otherwise omit the parameter. The viewer can filter logs by date, category, level, message, properties, and EF Core command details. Use the button at the left of the viewer's main area to collapse or expand the sidebar without clearing its state or the active filters.
 
+Expand a log entry to view its properties. Use **+** to pin a property as a result column, or **Pin and filter** to pin it and add its displayed string value to the property filters without clearing other filters. The combined action is disabled for values the string filter syntax cannot represent, including non-string values and strings beginning with `-`.
+
 The **Blocked Categories** sidebar panel shows categories observed by ShambleLog's database category-level gate on the current application instance since startup, including categories with no persisted logs. Search within the panel or click its **Refresh** button to update the list. Categories are grouped by their effective blocking rule, with the shared prefix omitted from their displayed names. Each row offers **Allow Information**, **Allow Debug**, or another observed blocked level. These actions update or create a specific category rule without lowering its parent rule; newly created rules are marked Temporary. Once a level is allowed it disappears from the blocked list. Previously rejected messages cannot be recovered, and these observations do not follow the viewer's date filters or include messages rejected before reaching ShambleLog.
 
 ## Run the Demo
