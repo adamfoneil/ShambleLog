@@ -37,6 +37,10 @@ public abstract class LogQuery(ILoggingDbContext loggingDbContext)
         /// Quote values containing commas and escape quotes with a backslash.
         /// </summary>
         public string? PropertiesContain { get; set; }
+
+        public bool ShowSpanGraph =>
+            (PropertiesContain?.Contains("TraceId:", StringComparison.OrdinalIgnoreCase) == true) ||
+            (PropertiesContain?.Contains("RequestId:", StringComparison.OrdinalIgnoreCase) == true);
     }
 
     public class EFCoreCriteria
