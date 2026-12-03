@@ -2,10 +2,14 @@
 @using ShambleLog.Core.Helpers
 @using Microsoft.Extensions.Logging
 @using System.Text.Json
+@using System.Globalization
 
 @{
     var hasEFCoreEntries = Data.Any(entry => entry.EFCoreEntry is not null);
     var now = DateTime.UtcNow;
+    var spanLookup = ShowSpanGraph
+        ? SpanHelper.FromLogEntries(Data).ToDictionary(span => span.LogId)
+        : new Dictionary<long, Span>();
 }
 <div class="log-grid-container">
     <div class="log-grid" style="@GridColumns(hasEFCoreEntries)">
@@ -103,6 +107,18 @@
                 }
             </div>
 
+            @if (spanLookup.TryGetValue(entry.Id, out var entrySpan) && entrySpan.Width > 0)
+            {
+                <div class="log-grid-row">
+                    <div class="log-cell log-span-cell">
+                        <div class="log-span-track" role="img" aria-label="@($"Elapsed time: {entrySpan.DurationWithUnits}")" title="@entrySpan.DurationWithUnits">
+                            <div class="log-span-bar" style="@($"margin-left: {entrySpan.Indent.ToString(CultureInfo.InvariantCulture)}%; width: {entrySpan.Width.ToString(CultureInfo.InvariantCulture)}%;")"></div>
+                        </div>
+                        <span class="text-muted">@entrySpan.DurationWithUnits</span>
+                    </div>
+                </div>
+            }
+
             @if (isExpanded)
             {
                 <div class="log-grid-row log-detail-row" @key="@($"detail-{entry.Id}")">
@@ -152,6 +168,7 @@
 @code {
     [Parameter] public LogEntry[] Data { get; set; } = [];
     [Parameter] public bool HasDateFilter { get; set; }
+    [Parameter] public bool ShowSpanGraph { get; set; }
     [Parameter] public EventCallback<string> TraceSelected { get; set; }
 
     private static readonly string[] CorrelationProperties = ["RequestId", "TraceId"];
