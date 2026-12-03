@@ -45,7 +45,7 @@
         {
             <div class="text-danger" role="alert">@_filterError</div>
         }
-        <LogEntries Data="_logEntries" HasDateFilter="_appliedDate.HasValue" TraceSelected="SelectTrace" />
+        <LogEntries Data="_logEntries" HasDateFilter="_appliedDate.HasValue" ShowSpanGraph="_showSpanGraph" TraceSelected="SelectTrace" />
     </section>
 </div>
 
@@ -61,6 +61,7 @@
     private string? _filterError;
     private LogEntry[] _logEntries = [];
     private DateOnly? _appliedDate;
+    private bool _showSpanGraph;
     private long _refreshVersion;
     private CancellationTokenSource? _refreshCancellation;
 
@@ -164,6 +165,7 @@
                 return;
             _logEntries = entries;
             _appliedDate = criteria.Date;
+            _showSpanGraph = SpanHelper.ShouldShowSpanGraph(criteria);
             _filterError = null;
         }
         catch (FormatException ex)

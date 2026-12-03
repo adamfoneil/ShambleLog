@@ -20,6 +20,7 @@
     <Compile Include="..\Demo\FakePaymentService.cs" Link="Demo\FakePaymentService.cs" />
     <Compile Include="..\Demo\PaymentApi.cs" Link="Demo\PaymentApi.cs" />
     <Compile Include="..\ShambleLog.RCL\CategorySearch.cs" Link="CategorySearch.cs" />
+    <Compile Include="..\ShambleLog.RCL\Span.cs" Link="Span.cs" />
   </ItemGroup>
 
   <ItemGroup>

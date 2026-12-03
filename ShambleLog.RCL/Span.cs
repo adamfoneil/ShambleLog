@@ -1,4 +1,5 @@
 ﻿using ShambleLog.Core.Entities;
+using ShambleLog.Core.Queries;
 using System.Globalization;
 using System.Text.Json;
 
@@ -16,12 +17,17 @@ internal record Span(
 
 internal static class SpanHelper
 {
+    // Keep compatible with the published Core package, which predates Criteria.ShowSpanGraph.
+    internal static bool ShouldShowSpanGraph(LogQuery.Criteria criteria) =>
+        criteria.PropertiesContain?.Contains("TraceId:", StringComparison.OrdinalIgnoreCase) == true ||
+        criteria.PropertiesContain?.Contains("RequestId:", StringComparison.OrdinalIgnoreCase) == true;
+
     /// <summary>
     /// entries are assumed to be result of search of TraceId or RequestId
     /// </summary>
     internal static Span[] FromLogEntries(IEnumerable<LogEntry> entries)
     {
-        LogEntry[] items = [.. entries];
+        LogEntry[] items = [.. entries.OrderBy(entry => entry.Timestamp).ThenBy(entry => entry.Id)];
 
         if (items.Length == 0) return [];
 
@@ -35,11 +41,12 @@ internal static class SpanHelper
         if (hasScopeElapsedMs)
         {
             // Cumulative approach: each entry's duration = currentScopeElapsedMs - previousScopeElapsedMs
+            long prior = 0;
             for (int i = 0; i < items.Length; i++)
             {
-                long current = long.TryParse(GetPropertyString(items[i], "ScopeElapsedMs"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : 0;
-                long prior = i > 0 && long.TryParse(GetPropertyString(items[i - 1], "ScopeElapsedMs"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var p) ? p : 0;
+                long current = long.TryParse(GetPropertyString(items[i], "ScopeElapsedMs"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) && v >= 0 ? v : prior;
                 durations[i] = Math.Max(0, current - prior);
+                prior = Math.Max(prior, current);
             }
         }
         else
@@ -48,15 +55,17 @@ internal static class SpanHelper
             for (int i = 0; i < items.Length; i++)
             {
                 string? raw = GetPropertyString(items[i], "Elapsed") ?? GetPropertyString(items[i], "ElapsedMs");
-                durations[i] = ParseElapsedMs(raw);
+                durations[i] = raw is null
+                    ? Math.Max(0, items[i].EFCoreEntry?.ElapsedMs ?? 0)
+                    : ParseElapsedMs(raw);
             }
         }
 
-        long totalMs = durations.Sum();
+        decimal totalMs = durations.Sum(duration => (decimal)duration);
         if (totalMs == 0) return [];
 
         var result = new Span[items.Length];
-        long cumulativeMs = 0;
+        decimal cumulativeMs = 0;
 
         for (int i = 0; i < items.Length; i++)
         {
@@ -79,23 +88,24 @@ internal static class SpanHelper
 
         raw = raw.Trim();
 
+        decimal multiplier = 1;
         if (raw.EndsWith("ms", StringComparison.OrdinalIgnoreCase))
         {
-            return double.TryParse(raw[..^2].Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out var ms) ? (long)ms : 0;
+            raw = raw[..^2].Trim();
         }
-
-        if (raw.EndsWith('s') && raw.Length > 1)
+        else if (raw.EndsWith('s') && raw.Length > 1)
         {
-            return double.TryParse(raw[..^1].Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out var sec) ? (long)(sec * 1000) : 0;
+            raw = raw[..^1].Trim();
+            multiplier = 1000;
         }
-
-        if (raw.EndsWith('m') && raw.Length > 1)
+        else if (raw.EndsWith('m') && raw.Length > 1)
         {
-            return double.TryParse(raw[..^1].Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out var min) ? (long)(min * 60000) : 0;
+            raw = raw[..^1].Trim();
+            multiplier = 60000;
         }
 
-        // Plain number: treat as milliseconds
-        return double.TryParse(raw, NumberStyles.Any, CultureInfo.InvariantCulture, out var plain) ? (long)plain : 0;
+        return decimal.TryParse(raw, NumberStyles.Any, CultureInfo.InvariantCulture, out var value) &&
+            value >= 0 && value <= long.MaxValue / multiplier ? (long)(value * multiplier) : 0;
     }
 
     /// <summary>
