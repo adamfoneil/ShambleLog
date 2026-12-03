@@ -81,7 +81,10 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
         Assert.IsFalse(inner.Properties.ContainsKey("EventId"));
         Assert.IsFalse(inner.Properties.ContainsKey("{OriginalFormat}"));
         Assert.AreEqual("original", Property(inner, "Mutable").GetString());
-        Assert.AreEqual("outer", Property(entries.Single(entry => entry.Message == "Outer"), "TraceId").GetString());
+        Assert.AreEqual("Trace inner", Assert.ContainsSingle(Property(inner, "Scopes").EnumerateArray()).GetString());
+        var outer = entries.Single(entry => entry.Message == "Outer");
+        Assert.AreEqual("outer", Property(outer, "TraceId").GetString());
+        Assert.IsFalse(outer.Properties.ContainsKey("Scopes"));
         Assert.IsFalse(entries.Single(entry => entry.Message == "Outside").Properties.ContainsKey("TraceId"));
     }
 
@@ -112,6 +115,8 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
         Assert.AreEqual("test", Property(after, "Operation").GetString());
         Assert.AreEqual(nameof(TraceIdProvider_ScopeFlowsAcrossAwaitAndEndsOnDispose), Property(after, "MethodName").GetString());
         Assert.AreEqual(typeof(LoggingIntegrationTests).FullName, Property(after, "TypeName").GetString());
+        Assert.IsFalse(before.Properties.ContainsKey("Scopes"));
+        Assert.IsFalse(after.Properties.ContainsKey("Scopes"));
         Assert.IsFalse(entries.Single(entry => entry.Message == "Outside operation").Properties.ContainsKey("TraceId"));
     }
 
