@@ -64,6 +64,17 @@ public sealed class SpanTests
     }
 
     [TestMethod]
+    public void FromLogEntries_UsesHttpRequestDuration()
+    {
+        var spans = SpanHelper.FromLogEntries([
+            Entry(1, "DurationMs", JsonSerializer.SerializeToElement(14.5))
+        ]);
+
+        Assert.AreEqual(100m, spans.Single().Width);
+        Assert.AreEqual("14ms", spans.Single().DurationWithUnits);
+    }
+
+    [TestMethod]
     public void FromLogEntries_WithoutPositiveDurationsReturnsNoSpans()
     {
         Assert.IsEmpty(SpanHelper.FromLogEntries([]));

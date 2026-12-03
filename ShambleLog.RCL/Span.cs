@@ -54,7 +54,8 @@ internal static class SpanHelper
             // Per-entry approach: read Elapsed (ms value) or ElapsedMs directly
             for (int i = 0; i < items.Length; i++)
             {
-                string? raw = GetPropertyString(items[i], "Elapsed") ?? GetPropertyString(items[i], "ElapsedMs");
+                string? raw = GetPropertyString(items[i], "Elapsed") ??
+                    GetPropertyString(items[i], "ElapsedMs") ?? GetPropertyString(items[i], "DurationMs");
                 durations[i] = raw is null
                     ? Math.Max(0, items[i].EFCoreEntry?.ElapsedMs ?? 0)
                     : ParseElapsedMs(raw);
