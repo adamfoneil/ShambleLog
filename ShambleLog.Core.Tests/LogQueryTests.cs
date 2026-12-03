@@ -209,6 +209,45 @@ public sealed class LogQueryTests
     }
 
     [TestMethod]
+    public async Task LogQuery_PropertyExistenceMatchesAnyValueInBothQueryTypes()
+    {
+        await using var db = CreateContext();
+        var date = new DateTime(2026, 1, 15, 0, 0, 0, DateTimeKind.Utc);
+        object?[] values = [null, 123, false, "123", new[] { 1, 2 }, new Dictionary<string, int> { ["nested"] = 1 }];
+        for (var i = 0; i < values.Length; i++)
+        {
+            var entry = Entry(i + 1, date.AddMinutes(i), "present");
+            entry.Properties = new() { ["UserId"] = values[i], ["Method"] = i == 3 ? "Get" : "Post" };
+            entry.EFCoreEntry = new EFCoreEntry { CommandText = entry.Message };
+            db.LogEntries.Add(entry);
+        }
+        var missing = Entry(7, date.AddMinutes(6), "missing");
+        missing.Properties["Method"] = "Post";
+        missing.EFCoreEntry = new EFCoreEntry { CommandText = missing.Message };
+        db.LogEntries.Add(missing);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var query = new LogQuery(db);
+        var criteria = new LogQuery.Criteria { TimeExpression = "asc" };
+        foreach (var (filter, expected) in new (string, long[])[]
+        {
+            (" UserId ", [1, 2, 3, 4, 5, 6]),
+            ("UserId, Method:-Get", [1, 2, 3, 5, 6]),
+            ("Method:Post, UserId", [1, 2, 3, 5, 6]),
+            ("UserId, Method", [1, 2, 3, 4, 5, 6]),
+            ("UserId:123", [4]),
+            ("Missing", [])
+        })
+        {
+            criteria.PropertiesContain = filter;
+            CollectionAssert.AreEqual(expected, (await query.ExecuteAsync(criteria, 0, int.MaxValue)).Select(row => row.Id).ToArray(), filter);
+            CollectionAssert.AreEqual(expected, (await query.ExecuteAsync(new LogQuery.EFCoreCriteria(), 0, int.MaxValue, criteria))
+                .Select(row => row.LogEntryId).ToArray(), filter);
+        }
+    }
+
+    [TestMethod]
     [DataRow("RequestId", "0HN123:00000001", "RequestId:0HN123:00000001")]
     [DataRow("TraceId", "operation,\"abc\"", "TraceId:\"operation,\\\"abc\\\"\"")]
     public async Task LogQuery_FiltersCorrelatedEntriesInChronologicalOrder(string key, string value, string filter)
@@ -236,7 +275,7 @@ public sealed class LogQueryTests
     {
         await using var db = CreateContext();
         var query = new LogQuery(db);
-        foreach (var expression in new[] { "UserId", ":123", "UserId:", "UserId:123,", "UserId:123,,Method:Get", "UserId:\"unterminated", "UserId:\"bad\\q\"", "UserId:\"ok\"extra", """{"UserId":"123"}""" })
+        foreach (var expression in new[] { ":123", "UserId:", "UserId:,Method", "UserId,", "UserId,,Method:Get", ",UserId", "UserId:123,", "UserId:123,,Method:Get", "UserId:\"unterminated", "UserId:\"bad\\q\"", "UserId:\"ok\"extra", """{"UserId":"123"}""" })
         {
             var criteria = new LogQuery.Criteria { PropertiesContain = expression };
             await Assert.ThrowsExactlyAsync<FormatException>(() => query.ExecuteAsync(criteria, 0, 10), expression);

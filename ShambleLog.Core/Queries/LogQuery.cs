@@ -32,8 +32,9 @@ public abstract class LogQuery(ILoggingDbContext loggingDbContext)
         /// <summary>Substring filter; prefix with ! or - to exclude matches.</summary>
         public string? MessageContains { get; set; }
         /// <summary>
-        /// Comma-separated property and string value pairs, e.g. UserId:123, Method:-Get.
-        /// Prefix a value with "-" to exclude matching logs. Quote values containing commas and escape quotes with a backslash.
+        /// Comma-separated property names or string value pairs, e.g. UserId, Method:-Get.
+        /// A name alone matches any value. Prefix a value with "-" to exclude matching logs.
+        /// Quote values containing commas and escape quotes with a backslash.
         /// </summary>
         public string? PropertiesContain { get; set; }
     }
@@ -263,19 +264,29 @@ public abstract class LogQuery(ILoggingDbContext loggingDbContext)
         if (string.IsNullOrWhiteSpace(expression))
             return [];
 
-        const string error = "Use comma-separated property:value pairs, for example UserId:123, Method:-Get. Quote values containing commas.";
+        const string error = "Use comma-separated property names or property:value pairs, for example UserId, Method:-Get. Quote values containing commas.";
         var properties = new List<(string Key, JsonElement Value, bool Exclude)>();
         var position = 0;
         while (position < expression.Length)
         {
-            var colon = expression.IndexOf(':', position);
-            if (colon < 0)
-                throw new FormatException(error);
-            var key = expression[position..colon].Trim();
-            if (key.Length == 0 || key.IndexOfAny([',', '"', '{', '}']) >= 0)
+            var delimiter = expression.IndexOfAny([':', ','], position);
+            var keyEnd = delimiter < 0 ? expression.Length : delimiter;
+            var key = expression[position..keyEnd].Trim();
+            if (key.Length == 0 || key.IndexOfAny(['"', '{', '}']) >= 0)
                 throw new FormatException(error);
 
-            position = colon + 1;
+            if (delimiter < 0 || expression[delimiter] == ',')
+            {
+                properties.Add((key, default, false));
+                if (delimiter < 0)
+                    break;
+                position = delimiter + 1;
+                if (string.IsNullOrWhiteSpace(expression[position..]))
+                    throw new FormatException(error);
+                continue;
+            }
+
+            position = delimiter + 1;
             while (position < expression.Length && char.IsWhiteSpace(expression[position]))
                 position++;
             if (position == expression.Length)
@@ -333,7 +344,8 @@ public abstract class LogQuery(ILoggingDbContext loggingDbContext)
 
     /// <summary>
     /// Applies provider-side property filters and optionally returns a predicate for filtering materialized entries.
-    /// Properties may be empty; excluded values have already had their leading minus sign removed.
+    /// Properties may be empty; a value with JsonValueKind.Undefined indicates a key-existence filter.
+    /// Excluded values have already had their leading minus sign removed.
     /// Return a null predicate when all filtering is performed by the query.
     /// </summary>
     protected abstract (IQueryable<LogEntry> Query, Func<LogEntry, bool>? ClientFilter) FilterProperties(
@@ -350,7 +362,8 @@ public class ClientSideLogQuery(ILoggingDbContext loggingDbContext) : LogQuery(l
         properties.All(property =>
         {
             var matches = entry.Properties.TryGetValue(property.Key, out var value) &&
-                JsonContains(JsonSerializer.SerializeToElement(value), property.Value);
+                (property.Value.ValueKind == JsonValueKind.Undefined ||
+                    JsonContains(JsonSerializer.SerializeToElement(value), property.Value));
             return property.Exclude ? !matches : matches;
         });
 

@@ -13,6 +13,12 @@ public class PostgreSQLLogQuery(ILoggingDbContext loggingDbContext) : LogQuery(l
     {
         foreach (var (Key, Value, Exclude) in properties)
         {
+            if (Value.ValueKind == JsonValueKind.Undefined)
+            {
+                query = query.Where(entry => EF.Functions.JsonExists(entry.Properties, Key));
+                continue;
+            }
+
             var json = JsonSerializer.Serialize(new Dictionary<string, JsonElement> { [Key] = Value });
             query = Exclude
                 ? query.Where(entry => !EF.Functions.JsonContains(entry.Properties, json))

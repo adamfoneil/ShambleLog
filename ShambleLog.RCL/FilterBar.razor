@@ -7,7 +7,7 @@
     <RadzenTextBox @bind-Value="Criteria.CategoryContains" Change="NotifyCriteriaChanged" Placeholder="category contains" />
     <RadzenDropDown @bind-Value="Criteria.Level" Change="NotifyCriteriaChanged" Data="Enum.GetValues<LogLevel>()" TValue="LogLevel?" Placeholder="level" AllowClear="true" />    
     <RadzenTextBox @bind-Value="Criteria.MessageContains" Change="NotifyCriteriaChanged" Placeholder="message contains" />
-    <RadzenTextBox @bind-Value="Criteria.PropertiesContain" Change="NotifyCriteriaChanged" Placeholder="properties: UserId:123" />
+    <RadzenTextBox @bind-Value="Criteria.PropertiesContain" Change="NotifyCriteriaChanged" Placeholder="properties: UserId or UserId:123" />
     <button type="button" class="btn btn-outline-secondary" @onclick="ToggleEFCoreCriteria"
             aria-expanded="@(EFCoreCriteria is not null)" title="@(EFCoreCriteria is null ? "Enable EF Core filters" : "Clear and collapse EF Core filters")">
         EF Core @(EFCoreCriteria is null ? "+" : "-")

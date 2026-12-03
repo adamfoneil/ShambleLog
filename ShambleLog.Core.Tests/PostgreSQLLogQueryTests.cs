@@ -48,6 +48,22 @@ public sealed class PostgreSQLLogQueryTests
         StringAssert.Contains(query.Sql!, "Get");
     }
 
+    [TestMethod]
+    public async Task ExecuteAsync_TranslatesExistenceAndValueFiltersToJsonbOperators()
+    {
+        await using var db = new PostgreSQLContext(new DbContextOptionsBuilder<PostgreSQLContext>()
+            .UseNpgsql("Host=localhost;Database=unused;Username=unused").Options);
+        var query = new CapturingPostgreSQLLogQuery(db);
+        var criteria = new ShambleLog.Core.Queries.LogQuery.Criteria { PropertiesContain = "Method:Post, UserId, TraceId" };
+
+        await Assert.ThrowsExactlyAsync<FilterCapturedException>(() => query.ExecuteAsync(criteria, 0, 10));
+        StringAssert.Contains(query.Sql!, "@>");
+        Assert.AreEqual(2, query.Sql!.Split(" ? ").Length - 1);
+        StringAssert.Contains(query.Sql!, "UserId");
+        StringAssert.Contains(query.Sql!, "TraceId");
+        StringAssert.Contains(query.Sql!, "Post");
+    }
+
     private sealed class FilterCapturedException : Exception;
 
     private sealed class CapturingPostgreSQLLogQuery(ILoggingDbContext db) : PostgreSQLLogQuery(db)
