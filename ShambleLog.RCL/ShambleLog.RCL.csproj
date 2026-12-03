@@ -7,7 +7,7 @@
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
     <PackageId>ShambleLog.RCL</PackageId>
     <Title>ShambleLog Razor Class Library</Title>
-    <Version>1.1.3</Version>
+    <Version>1.1.4</Version>
     <Company>Adam O'Neil</Company>
     <Copyright>Copyright (c) 2026 Adam O'Neil</Copyright>
     <PackageProjectUrl>https://github.com/adamfoneil/ShambleLog</PackageProjectUrl>
@@ -17,7 +17,7 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Authors>Adam O'Neil</Authors>
     <Description>A log viewer UI made with Radzen Components used with ShambleLog</Description>
-    <PackageReleaseNotes>Blocked categories separate from main category list now</PackageReleaseNotes>
+    <PackageReleaseNotes>Added span graph visualization for log entries</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>
