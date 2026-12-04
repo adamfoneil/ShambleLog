@@ -10,5 +10,6 @@ public static class Extensions
         modelBuilder.ApplyConfiguration(new LogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new CategoryLevelConfiguration());
         modelBuilder.ApplyConfiguration(new EFCoreEntryConfiguration());
+        modelBuilder.ApplyConfiguration(new SavedSearchesConfiguration());
     }
 }
