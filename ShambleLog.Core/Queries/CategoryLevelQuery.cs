@@ -23,7 +23,7 @@ public class CategoryLevelQuery(IServiceScopeFactory scopeFactory)
 
         await using var scope = scopeFactory.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<ILoggingDbContext>();
-        var rules = await context.LogCategoryLevels.TagAsShambleLogInternal().ToListAsync(cancellationToken);
+        var rules = await context.LogCategoryLevels.AsTracking().TagAsShambleLogInternal().ToListAsync(cancellationToken);
         var original = originalCategory is null ? null : rules.SingleOrDefault(item => item.Category == originalCategory)
             ?? throw new InvalidOperationException("The category level no longer exists. Refresh and try again.");
         if (original is not null && string.Equals(original.Category, "Default", StringComparison.OrdinalIgnoreCase)
