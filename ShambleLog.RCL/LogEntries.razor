@@ -143,11 +143,14 @@
                                         var propertyFilter = PropertyFilter.Create(property.Key, property.Value);
                                         <tr>
                                             <td>
-                                                @property.Key
-                                                <button type="button" class="btn btn-sm @(pinned ? "btn-primary" : "btn-outline-secondary") pin-prop-btn"
+                                                <span style="white-space: nowrap;" title="@property.Key">
+                                                    <span class="me-1">@property.Key</span>
+                                                
+                                                    <button type="button" class="btn btn-sm @(pinned ? "btn-primary" : "btn-outline-secondary") pin-prop-btn"
                                                         @onclick="() => TogglePinnedProperty(property.Key)"
                                                         title="@(pinned ? "Remove from columns" : "Add to columns")"
                                                         aria-label="@($"{(pinned ? "Unpin" : "Pin")} {property.Key}")">@(pinned ? "−" : "+")</button>
+                                                </span>
                                             </td>
                                             <td>
                                                 @FormatPropertyValue(property.Value)
