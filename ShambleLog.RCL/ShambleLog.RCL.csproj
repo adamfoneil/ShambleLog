@@ -7,7 +7,7 @@
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
     <PackageId>ShambleLog.RCL</PackageId>
     <Title>ShambleLog Razor Class Library</Title>
-    <Version>1.1.7</Version>
+    <Version>1.2.0</Version>
     <Company>Adam O'Neil</Company>
     <Copyright>Copyright (c) 2026 Adam O'Neil</Copyright>
     <PackageProjectUrl>https://github.com/adamfoneil/ShambleLog</PackageProjectUrl>
@@ -17,7 +17,7 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Authors>Adam O'Neil</Authors>
     <Description>A log viewer UI made with Radzen Components used with ShambleLog</Description>
-    <PackageReleaseNotes>More search capabilities, pin and filter action</PackageReleaseNotes>
+    <PackageReleaseNotes>Saved searches added</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>
