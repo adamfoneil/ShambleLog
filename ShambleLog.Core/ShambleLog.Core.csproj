@@ -17,7 +17,7 @@
     <PackageTags>logging</PackageTags>
     <Description>Base classes and abstractions for a modern .NET logger provider</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-	<ReleaseNotes>added SavedSearches table</ReleaseNotes>
+	<ReleaseNotes>added SavedSearches, LogEntry.RetentionDays property, requires migration</ReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

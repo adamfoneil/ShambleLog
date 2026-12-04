@@ -2,7 +2,6 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using ShambleLog.Core.Entities;
 
 namespace ShambleLog.Core;
 
@@ -33,8 +32,9 @@ public class RetentionPeriodService(
             try
             {
                 await using var scope = _scopeFactory.CreateAsyncScope();
-                var cutoff = DateTime.UtcNow - _options.DeleteAfter;
-                int deletedCount = await PurgeAsync(scope.ServiceProvider.GetRequiredService<ILoggingDbContext>(), cutoff, stoppingToken);
+                var now = DateTime.UtcNow;
+                var cutoff = now - _options.DeleteAfter;
+                int deletedCount = await PurgeAsync(scope.ServiceProvider.GetRequiredService<ILoggingDbContext>(), now, cutoff, stoppingToken);
 
                 if (_logger.IsEnabled(LogLevel.Information))
                 {
@@ -55,9 +55,13 @@ public class RetentionPeriodService(
         }
     }
 
-    private static async Task<int> PurgeAsync(ILoggingDbContext context, DateTime cutoff, CancellationToken cancellationToken)
+    private static async Task<int> PurgeAsync(ILoggingDbContext context, DateTime now, DateTime cutoff, CancellationToken cancellationToken)
     {
-        var entriesToDelete = context.LogEntries.Where(entry => entry.Timestamp < cutoff).TagAsShambleLogInternal();
+        var entriesToDelete = context.LogEntries
+            .Where(entry => entry.Timestamp < (entry.RetentionDays.HasValue
+                ? now.AddDays(-entry.RetentionDays.Value)
+                : cutoff))
+            .TagAsShambleLogInternal();
         context.LogEntries.RemoveRange(entriesToDelete);
         return await context.SaveChangesAsync(cancellationToken);
     }

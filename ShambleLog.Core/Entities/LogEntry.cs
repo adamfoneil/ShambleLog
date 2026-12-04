@@ -12,6 +12,11 @@ public class LogEntry
     public string Message { get; set; } = string.Empty;
     public string? Exception { get; set; }
     public Dictionary<string, object?> Properties { get; set; } = [];
+    /// <summary>
+    /// if null, retention service deletes this according to defined rule,
+    /// otherwise it's deleted according to the value
+    /// </summary>
+    public int? RetentionDays { get; set; }
 
     public EFCoreEntry? EFCoreEntry { get; set; }
 }
