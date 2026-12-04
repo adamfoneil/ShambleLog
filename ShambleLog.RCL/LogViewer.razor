@@ -45,7 +45,7 @@
         {
             <div class="text-danger" role="alert">@_filterError</div>
         }
-        <LogEntries Data="_logEntries" HasDateFilter="_appliedDate.HasValue" ShowSpanGraph="_showSpanGraph" TraceSelected="SelectTrace" />
+        <LogEntries Data="_logEntries" HasDateFilter="_appliedDate.HasValue" ShowSpanGraph="_showSpanGraph" TraceSelected="SelectTrace" PropertyFilterSelected="SelectPropertyFilter" />
     </section>
 </div>
 
@@ -113,6 +113,12 @@
     {
         _criteria = new() { PropertiesContain = filter, TimeExpression = "asc" };
         _efCoreCriteria = null;
+        return FiltersChanged();
+    }
+
+    private Task SelectPropertyFilter(string filter)
+    {
+        _criteria.PropertiesContain = PropertyFilter.Append(_criteria.PropertiesContain, filter);
         return FiltersChanged();
     }
 

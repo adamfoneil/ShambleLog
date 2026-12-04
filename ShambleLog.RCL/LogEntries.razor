@@ -140,6 +140,7 @@
                                     @foreach (var property in entry.Properties)
                                     {
                                         var pinned = _pinnedProperties.Contains(property.Key);
+                                        var propertyFilter = PropertyFilter.Create(property.Key, property.Value);
                                         <tr>
                                             <td>
                                                 @property.Key
@@ -147,6 +148,14 @@
                                                         @onclick="() => TogglePinnedProperty(property.Key)"
                                                         title="@(pinned ? "Remove from columns" : "Add to columns")"
                                                         aria-label="@($"{(pinned ? "Unpin" : "Pin")} {property.Key}")">@(pinned ? "−" : "+")</button>
+                                                @if (PropertyFilterSelected.HasDelegate)
+                                                {
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary pin-prop-btn"
+                                                            disabled="@(propertyFilter is null)"
+                                                            @onclick="() => PinAndFilter(property.Key, propertyFilter!)"
+                                                            title="@(propertyFilter is null ? "This property value cannot be represented by the string property-filter syntax" : $"Pin {property.Key} and filter by this value")"
+                                                            aria-label="@($"Pin {property.Key} and filter by this value")">Pin and filter</button>
+                                                }
                                             </td>
                                             <td>@FormatPropertyValue(property.Value)</td>
                                         </tr>
@@ -170,6 +179,7 @@
     [Parameter] public bool HasDateFilter { get; set; }
     [Parameter] public bool ShowSpanGraph { get; set; }
     [Parameter] public EventCallback<string> TraceSelected { get; set; }
+    [Parameter] public EventCallback<string> PropertyFilterSelected { get; set; }
 
     private static readonly string[] CorrelationProperties = ["RequestId", "TraceId"];
 
@@ -194,6 +204,13 @@
     {
         if (!_pinnedProperties.Remove(property))
             _pinnedProperties.Add(property);
+    }
+
+    private Task PinAndFilter(string property, string filter)
+    {
+        if (!_pinnedProperties.Contains(property))
+            _pinnedProperties.Add(property);
+        return PropertyFilterSelected.InvokeAsync(filter);
     }
 
     private static string? GetPropertyValue(LogEntry entry, string property) =>
