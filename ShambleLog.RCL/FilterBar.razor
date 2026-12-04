@@ -25,6 +25,10 @@
     {
         <div class="filter-status">
             Filters active &middot; <button type="button" class="btn btn-link p-0" @onclick="ClearCriteria">Clear filters</button>
+            @if (SaveSearch.HasDelegate && SavedSearchQuery.HasValues(Criteria))
+            {
+                @(" \u00B7 ")<button type="button" class="btn btn-link p-0" @onclick="() => SaveSearch.InvokeAsync(Criteria)" title="Save the current search criteria (EF Core filters are not saved)">Save search</button>
+            }
         </div>
     }
 </div>
@@ -34,11 +38,9 @@
     [Parameter] public EventCallback<LogQuery.Criteria> CriteriaChanged { get; set; }
     [Parameter] public LogQuery.EFCoreCriteria? EFCoreCriteria { get; set; }
     [Parameter] public EventCallback<LogQuery.EFCoreCriteria?> EFCoreCriteriaChanged { get; set; }
+    [Parameter] public EventCallback<LogQuery.Criteria> SaveSearch { get; set; }
 
-    private bool HasActiveCriteria => Criteria.Date.HasValue || Criteria.Level.HasValue ||
-        !string.IsNullOrWhiteSpace(Criteria.TimeExpression) || !string.IsNullOrWhiteSpace(Criteria.CategoryContains) ||
-        !string.IsNullOrWhiteSpace(Criteria.TemplateContains) || !string.IsNullOrWhiteSpace(Criteria.MessageContains) ||
-        !string.IsNullOrWhiteSpace(Criteria.PropertiesContain) || EFCoreCriteria is not null;
+    private bool HasActiveCriteria => SavedSearchQuery.HasValues(Criteria) || EFCoreCriteria is not null;
 
     private Task NotifyCriteriaChanged() => CriteriaChanged.InvokeAsync(Criteria);
     private Task NotifyEFCoreCriteriaChanged() => EFCoreCriteriaChanged.InvokeAsync(EFCoreCriteria);
