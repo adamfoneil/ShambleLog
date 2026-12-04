@@ -7,5 +7,6 @@ public interface ILoggingDbContext
 {
     DbSet<LogEntry> LogEntries { get; set; }
     DbSet<CategoryLevel> LogCategoryLevels { get; set; }
+    DbSet<SavedSearch> SavedSearches { get; set; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
