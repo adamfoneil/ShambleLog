@@ -594,6 +594,47 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
 
     [TestMethod]
     [Timeout(10000, CooperativeCancellation = true)]
+    public async Task AddShambleLog_WithPurgeOptions_UsesEntryRetentionDaysOverride()
+    {
+        using var host = CreateHost(retentionPeriodOptions: new RetentionPeriodOptions
+        {
+            DeleteAfter = TimeSpan.FromDays(7),
+            Interval = TimeSpan.FromHours(1)
+        });
+
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<LoggingTestDbContext>();
+            context.LogEntries.AddRange(
+                new LogEntry { Timestamp = DateTime.UtcNow.AddDays(-8), Message = "default expired" },
+                new LogEntry { Timestamp = DateTime.UtcNow.AddDays(-2), Message = "default retained" },
+                new LogEntry { Timestamp = DateTime.UtcNow.AddDays(-2), RetentionDays = 1, Message = "override expired" },
+                new LogEntry { Timestamp = DateTime.UtcNow.AddDays(-8), RetentionDays = 30, Message = "override retained" });
+            await context.SaveChangesAsync(testContext.CancellationToken);
+        }
+
+        await host.StartAsync(testContext.CancellationToken);
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        List<LogEntry> entries;
+        do
+        {
+            entries = await ReadEntriesAsync(host);
+            if (entries.All(entry => entry.Message != "default expired" && entry.Message != "override expired"))
+                break;
+            await Task.Delay(10, testContext.CancellationToken);
+        } while (DateTime.UtcNow < deadline);
+
+        await host.StopAsync(testContext.CancellationToken);
+        entries = await ReadEntriesAsync(host);
+
+        Assert.IsFalse(entries.Any(entry => entry.Message == "default expired"));
+        Assert.IsFalse(entries.Any(entry => entry.Message == "override expired"));
+        Assert.AreEqual(1, entries.Count(entry => entry.Message == "default retained"));
+        Assert.AreEqual(1, entries.Count(entry => entry.Message == "override retained"));
+    }
+
+    [TestMethod]
+    [Timeout(10000, CooperativeCancellation = true)]
     public async Task AddShambleLog_MiddlewareOverload_WithPurgeOptions_RemovesExpiredEntries()
     {
         var options = new RetentionPeriodOptions { DeleteAfter = TimeSpan.FromDays(1), Interval = TimeSpan.FromHours(2) };
@@ -1040,6 +1081,7 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
         public DbSet<CategoryLevel> LogCategoryLevels { get; set; } = null!;
         public DbSet<LinkedLogDetail> Details { get; set; } = null!;
         public DbSet<EFCoreEntry> EFCoreEntries { get; set; } = null!;
+        public DbSet<SavedSearch> SavedSearches { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -1081,6 +1123,7 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
     {
         public DbSet<LogEntry> LogEntries { get; set; } = null!;
         public DbSet<CategoryLevel> LogCategoryLevels { get; set; } = null!;
+        public DbSet<SavedSearch> SavedSearches { get; set; }
 
         public Task<int> SaveRulesAsync(CancellationToken cancellationToken) => base.SaveChangesAsync(cancellationToken);
 

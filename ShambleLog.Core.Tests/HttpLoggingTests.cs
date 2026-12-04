@@ -254,6 +254,7 @@ public sealed class HttpLoggingTests(TestContext testContext)
     {
         public DbSet<LogEntry> LogEntries { get; set; } = null!;
         public DbSet<CategoryLevel> LogCategoryLevels { get; set; } = null!;
+        public DbSet<SavedSearch> SavedSearches { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder) =>
             modelBuilder.Entity<LogEntry>().Property(entry => entry.Properties).HasConversion(

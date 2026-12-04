@@ -11,6 +11,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<EFCoreEntry> EFCoreEntries { get; set; }
     public DbSet<LogEntry> LogEntries { get; set; }
     public DbSet<CategoryLevel> LogCategoryLevels { get; set; }
+    public DbSet<SavedSearch> SavedSearches { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

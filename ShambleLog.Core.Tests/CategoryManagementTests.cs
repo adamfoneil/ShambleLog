@@ -122,6 +122,7 @@ public sealed class CategoryManagementTests
         public DbSet<LogEntry> LogEntries { get; set; } = null!;
         public DbSet<CategoryLevel> LogCategoryLevels { get; set; } = null!;
         public DbSet<EFCoreEntry> EFCoreEntries { get; set; } = null!;
+        public DbSet<SavedSearch> SavedSearches { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
