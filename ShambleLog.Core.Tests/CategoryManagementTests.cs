@@ -108,11 +108,33 @@ public sealed class CategoryManagementTests
         Assert.IsFalse(rules.Single(item => item.Category == "Inventory").IsTemporary);
     }
 
-    private static ServiceProvider CreateServices()
+    [TestMethod]
+    [DataRow(QueryTrackingBehavior.TrackAll)]
+    [DataRow(QueryTrackingBehavior.NoTracking)]
+    [DataRow(QueryTrackingBehavior.NoTrackingWithIdentityResolution)]
+    public async Task CategoryLevels_UpdatesPersistWithConfiguredTrackingBehavior(QueryTrackingBehavior trackingBehavior)
+    {
+        await using var services = CreateServices(trackingBehavior);
+        var query = new CategoryLevelQuery(services.GetRequiredService<IServiceScopeFactory>());
+        await query.SaveAsync(new CategoryLevel { Category = "Default", Level = LogLevel.Information });
+        await query.SaveAsync(new CategoryLevel { Category = "Inventory", Level = LogLevel.Warning });
+
+        await query.SaveAsync(new CategoryLevel { Category = "Default", Level = LogLevel.Error, IsTemporary = true }, "Default");
+        var updated = (await query.ExecuteAsync()).Single(item => item.Category == "Default");
+        Assert.AreEqual(LogLevel.Error, updated.Level);
+        Assert.IsTrue(updated.IsTemporary);
+
+        await query.SetCategoryLevelAsync("inventory", LogLevel.Debug);
+        updated = (await query.ExecuteAsync()).Single(item => item.Category == "Inventory");
+        Assert.AreEqual(LogLevel.Debug, updated.Level);
+        Assert.IsFalse(updated.IsTemporary);
+    }
+
+    private static ServiceProvider CreateServices(QueryTrackingBehavior trackingBehavior = QueryTrackingBehavior.TrackAll)
     {
         var services = new ServiceCollection();
         var databaseName = Guid.NewGuid().ToString();
-        services.AddDbContext<TestDbContext>(options => options.UseInMemoryDatabase(databaseName));
+        services.AddDbContext<TestDbContext>(options => options.UseInMemoryDatabase(databaseName).UseQueryTrackingBehavior(trackingBehavior));
         services.AddScoped<ILoggingDbContext>(provider => provider.GetRequiredService<TestDbContext>());
         return services.BuildServiceProvider();
     }
