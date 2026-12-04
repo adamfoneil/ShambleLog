@@ -148,6 +148,9 @@
                                                         @onclick="() => TogglePinnedProperty(property.Key)"
                                                         title="@(pinned ? "Remove from columns" : "Add to columns")"
                                                         aria-label="@($"{(pinned ? "Unpin" : "Pin")} {property.Key}")">@(pinned ? "−" : "+")</button>
+                                            </td>
+                                            <td>
+                                                @FormatPropertyValue(property.Value)
                                                 @if (PropertyFilterSelected.HasDelegate)
                                                 {
                                                     <button type="button" class="btn btn-sm btn-outline-secondary pin-prop-btn"
@@ -157,7 +160,6 @@
                                                             aria-label="@($"Pin {property.Key} and filter by this value")">Pin and filter</button>
                                                 }
                                             </td>
-                                            <td>@FormatPropertyValue(property.Value)</td>
                                         </tr>
                                     }
                                 </tbody>
