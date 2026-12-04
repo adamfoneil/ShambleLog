@@ -1,0 +1,176 @@
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.Extensions.DependencyInjection
+@using ShambleLog.Core.Entities
+@using ShambleLog.Core.Queries
+@inject IServiceScopeFactory ScopeFactory
+@implements IDisposable
+
+<div class="d-flex gap-2 mb-2">
+    <RadzenTextBox @bind-Value="_search" Immediate="true" Placeholder="Search saved searches" aria-label="Search saved searches" />
+    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="Refresh" disabled="@_busy">Refresh</button>
+</div>
+@if (_error is not null)
+{
+    <div class="text-danger" role="alert">@_error</div>
+}
+@if (_searches.Length == 0 && !_busy)
+{
+    <div class="text-muted">No saved searches. Enter criteria and choose Save search.</div>
+}
+@foreach (var saved in _searches.Where(item => string.IsNullOrWhiteSpace(_search) || item.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)))
+{
+    var hasResults = _withResults.Contains(saved.Id);
+    <div class="d-flex justify-content-between align-items-center gap-2 border-bottom py-1" @key="saved.Id">
+        <button type="button" class="btn btn-link btn-sm p-0 text-start text-break @(hasResults ? "fw-bold" : null)" @onclick="() => Select(saved)"
+                title="@(hasResults ? $"{saved.Name} (has recent results)" : saved.Name)" aria-label="@($"Apply saved search {saved.Name}{(hasResults ? ", has results" : null)}")">@saved.Name</button>
+        <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Base" Size="ButtonSize.Small" Click="@(() => Delete(saved))" Disabled="@_busy" aria-label="@($"Delete saved search {saved.Name}")" title="Delete saved search" />
+    </div>
+}
+
+@code {
+    [Parameter] public EventCallback<LogQuery.Criteria> SearchSelected { get; set; }
+    /// <summary>Increment to reload the saved searches, e.g. after saving a new one.</summary>
+    [Parameter] public int Version { get; set; }
+    [Parameter] public int PageSize { get; set; } = 50;
+
+    private SavedSearchQuery _query = default!;
+    private SavedSearch[] _searches = [];
+    private readonly HashSet<int> _withResults = [];
+    private CancellationTokenSource? _backgroundCancellation;
+    private string? _search;
+    private string? _error;
+    private bool _busy;
+    private bool _refreshPending;
+    private int? _lastVersion;
+
+    protected override void OnInitialized() => _query = new SavedSearchQuery(ScopeFactory);
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (_lastVersion == Version)
+            return Task.CompletedTask;
+        _lastVersion = Version;
+        return Refresh();
+    }
+
+    public async Task Refresh()
+    {
+        if (_busy)
+        {
+            _refreshPending = true;
+            return;
+        }
+        _busy = true;
+        _error = null;
+        try
+        {
+            _searches = await _query.ExecuteAsync();
+            CheckResultsInBackground();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or DbUpdateException)
+        {
+            _error = "Unable to load saved searches.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+        if (_refreshPending)
+        {
+            _refreshPending = false;
+            await Refresh();
+        }
+    }
+
+    private void CheckResultsInBackground()
+    {
+        _backgroundCancellation?.Cancel();
+        _backgroundCancellation?.Dispose();
+        var cancellation = new CancellationTokenSource();
+        _backgroundCancellation = cancellation;
+        _withResults.Clear();
+        var pending = _searches
+            .Select(saved => (saved.Id, Criteria: SavedSearchQuery.Deserialize(saved.Criteria)))
+            .Where(item => item.Criteria is not null && SavedSearchQuery.HasTimeRange(item.Criteria.TimeExpression))
+            .Select(item => (item.Id, Criteria: item.Criteria!))
+            .ToArray();
+        if (pending.Length > 0)
+            _ = CheckResults(pending, PageSize, cancellation.Token);
+    }
+
+    // runs one query at a time so a long list of saved searches doesn't open many concurrent connections
+    private async Task CheckResults((int Id, LogQuery.Criteria Criteria)[] pending, int pageSize, CancellationToken cancellationToken)
+    {
+        foreach (var (id, criteria) in pending)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                return;
+            bool hasResults;
+            try
+            {
+                hasResults = await Task.Run(() => _query.HasResultsAsync(criteria, pageSize, cancellationToken), cancellationToken);
+            }
+            catch
+            {
+                // background checks are best-effort; invalid or unsupported criteria simply aren't highlighted
+                continue;
+            }
+            if (!hasResults || cancellationToken.IsCancellationRequested)
+                continue;
+            try
+            {
+                await InvokeAsync(() =>
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                        return;
+                    _withResults.Add(id);
+                    StateHasChanged();
+                });
+            }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
+        }
+    }
+
+    private Task Select(SavedSearch saved)
+    {
+        var criteria = SavedSearchQuery.Deserialize(saved.Criteria);
+        if (criteria is null)
+        {
+            _error = $"The saved search '{saved.Name}' could not be read.";
+            return Task.CompletedTask;
+        }
+        _error = null;
+        return SearchSelected.InvokeAsync(criteria);
+    }
+
+    private async Task Delete(SavedSearch saved)
+    {
+        if (_busy)
+            return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            await _query.DeleteAsync(saved.Id);
+        }
+        catch (DbUpdateException)
+        {
+            _error = "Unable to delete the saved search. Refresh and try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+        await Refresh();
+    }
+
+    public void Dispose()
+    {
+        _backgroundCancellation?.Cancel();
+        _backgroundCancellation?.Dispose();
+        _backgroundCancellation = null;
+    }
+}

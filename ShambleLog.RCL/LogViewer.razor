@@ -2,6 +2,7 @@
 @using ShambleLog.Core.Entities
 @using ShambleLog.Core.Queries
 @using ShambleLog.RCL.Widgets
+@using Microsoft.Extensions.DependencyInjection
 @implements IDisposable
 
 <div class="log-viewer @(_sidebarCollapsed ? "sidebar-collapsed" : null)">
@@ -10,7 +11,7 @@
             <RadzenAccordion>
                 <Items>
                     <RadzenAccordionItem Text="Saved Searches">
-
+                        <SavedSearches Version="_savedSearchesVersion" PageSize="PageSize" SearchSelected="SelectSavedSearch" />
                     </RadzenAccordionItem>
                     <RadzenAccordionItem Text="Categories">
                         <Categories CategoryLevelQuery="CategoryLevelQuery" Queries="Queries" Date="_criteria.Date" TimeExpression="@_criteria.TimeExpression" CategorySelected="SelectCategory" CategoryLevelSelected="SelectCategoryLevel" RulesVersion="_categoriesRulesVersion" RulesChanged="CategoriesRulesChanged" />
@@ -38,7 +39,7 @@
                     <path d="@(_sidebarCollapsed ? "M6 3l5 5-5 5" : "M10 3L5 8l5 5")" />
                 </svg>
             </button>
-            <FilterBar @bind-Criteria="_criteria" @bind-Criteria:after="FiltersChanged" @bind-EFCoreCriteria="_efCoreCriteria" @bind-EFCoreCriteria:after="FiltersChanged" />
+            <FilterBar @bind-Criteria="_criteria" @bind-Criteria:after="FiltersChanged" @bind-EFCoreCriteria="_efCoreCriteria" @bind-EFCoreCriteria:after="FiltersChanged" SaveSearch="SaveSearch" />
             <div class="d-flex align-items-center flex-shrink-0">
                 <RadzenButton Icon="refresh" Text="Refresh" BusyText="Refresh" Click="Refresh" IsBusy="@(_refreshCancellation is not null)" class="me-2" />
                 <Pager @bind-Value="_page" Change="Refresh" />
@@ -58,6 +59,7 @@
     private bool _sidebarCollapsed;
     private int _categoriesRulesVersion;
     private int _blockedRulesVersion;
+    private int _savedSearchesVersion;
 
     private LogQuery.Criteria _criteria = new();
     private LogQuery.EFCoreCriteria? _efCoreCriteria;
@@ -71,6 +73,8 @@
     [Parameter, EditorRequired] public ScopedQueryRunner Queries { get; set; } = default!;
     [Parameter, EditorRequired] public CategoryLevelQuery CategoryLevelQuery { get; set; } = default!;
     [Parameter] public bool EFCoreEnabled { get; set; }
+
+    [Inject] private IServiceScopeFactory ScopeFactory { get; set; } = default!;
 
     protected override async Task OnInitializedAsync()
     {
@@ -117,6 +121,25 @@
         _criteria = new() { PropertiesContain = filter, TimeExpression = "asc" };
         _efCoreCriteria = null;
         return FiltersChanged();
+    }
+
+    private Task SelectSavedSearch(LogQuery.Criteria criteria)
+    {
+        _criteria = criteria;
+        _efCoreCriteria = null;
+        return FiltersChanged();
+    }
+
+    private async Task SaveSearch(LogQuery.Criteria criteria)
+    {
+        try
+        {
+            await new SavedSearchQuery(ScopeFactory).SaveAsync(criteria);
+            _savedSearchesVersion++;
+            _filterError = null;
+        }
+        catch (InvalidOperationException ex) { _filterError = ex.Message; }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException) { _filterError = "Unable to save the search. Try again."; }
     }
 
     private Task SelectPropertyFilter(string filter)
