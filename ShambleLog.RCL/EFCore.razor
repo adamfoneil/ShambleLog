@@ -1,7 +1,12 @@
 @using ShambleLog.Core.Queries
 @implements IDisposable
 
-<div class="mb-2">
+@{
+    var results = _results.Where(result => CategorySearch.Matches(result.Name, _search)).ToArray();
+}
+
+<div class="d-flex gap-2 mb-2">
+    <RadzenTextBox @bind-Value="_search" Immediate="true" Placeholder="Search tables and tags" aria-label="Search tables and tags" />
     <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="Refresh" disabled="@_busy">Refresh</button>
 </div>
 @if (_error is not null)
@@ -16,7 +21,11 @@ else if (_error is null && _results.Length == 0)
 {
     <div>No EF Core metrics for the selected date and time.</div>
 }
-@foreach (var group in _results.GroupBy(result => result.Type).OrderBy(group => group.Key))
+else if (_error is null && results.Length == 0)
+{
+    <div>No tables or tags match the search.</div>
+}
+@foreach (var group in results.GroupBy(result => result.Type).OrderBy(group => group.Key))
 {
     <div class="table-responsive" @key="group.Key">
         <table class="table table-sm">
@@ -58,6 +67,7 @@ else if (_error is null && _results.Length == 0)
     [Parameter] public string? TimeExpression { get; set; }
 
     private EFCoreMetricsQuery.Result[] _results = [];
+    private string? _search;
     private string? _error;
     private bool _busy;
     private bool _initialized;

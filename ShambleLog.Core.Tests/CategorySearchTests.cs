@@ -39,4 +39,20 @@ public sealed class CategorySearchTests
         CollectionAssert.AreEqual(blocked, blocked.Where(category => CategorySearch.Matches(category, "")).ToArray());
         Assert.IsFalse(CategorySearch.Matches(blocked[0], "missing"));
     }
+
+    [TestMethod]
+    public void Matches_FiltersTableAndTagNamesCaseInsensitively()
+    {
+        EFCoreMetricsQuery.Result[] metrics =
+        [
+            new() { Type = EFCoreMetricsQueryType.Table, Name = "OrderItems", Count = 3 },
+            new() { Type = EFCoreMetricsQueryType.Tag, Name = "Load orders", Count = 2 },
+            new() { Type = EFCoreMetricsQueryType.Table, Name = "Products", Count = 1 }
+        ];
+
+        CollectionAssert.AreEqual(metrics[..2], metrics.Where(result => CategorySearch.Matches(result.Name, "ORDER")).ToArray());
+        Assert.AreEqual(0, metrics.Count(result => CategorySearch.Matches(result.Name, "missing")));
+        foreach (var search in new[] { null, "", "  " })
+            CollectionAssert.AreEqual(metrics, metrics.Where(result => CategorySearch.Matches(result.Name, search)).ToArray());
+    }
 }
