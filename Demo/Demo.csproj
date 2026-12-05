@@ -13,7 +13,7 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Radzen.Blazor" Version="13.4.0" />
+    <PackageReference Include="Radzen.Blazor" Version="13.4.2" />
     <ProjectReference Include="..\ShambleLog.PostgreSQL\ShambleLog.PostgreSQL.csproj" />
     <ProjectReference Include="..\ShambleLog.RCL\ShambleLog.RCL.csproj" />
   </ItemGroup>

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using ShambleLog.Core.Entities;
 using ShambleLog.Core.Middleware;
 using ShambleLog.Core.Queries;
+using ShambleLog.RCL;
 
 namespace ShambleLog.Core.Tests;
 
@@ -128,6 +129,59 @@ public sealed class CategoryManagementTests
         updated = (await query.ExecuteAsync()).Single(item => item.Category == "Inventory");
         Assert.AreEqual(LogLevel.Debug, updated.Level);
         Assert.IsFalse(updated.IsTemporary);
+    }
+
+    [TestMethod]
+    [DataRow(QueryTrackingBehavior.TrackAll)]
+    [DataRow(QueryTrackingBehavior.NoTracking)]
+    [DataRow(QueryTrackingBehavior.NoTrackingWithIdentityResolution)]
+    public async Task CategoryRuleEditor_SavesRetentionAndPreservesItAcrossRenameAndLevelChanges(QueryTrackingBehavior trackingBehavior)
+    {
+        await using var services = CreateServices(trackingBehavior);
+        var scopeFactory = services.GetRequiredService<IServiceScopeFactory>();
+        var editor = new CategoryRuleEditor(scopeFactory);
+        var query = new CategoryLevelQuery(scopeFactory);
+
+        await editor.SaveAsync(new CategoryLevel { Category = "Inventory", Level = LogLevel.Warning, RetentionDays = 30 });
+        Assert.AreEqual(30, (await query.ExecuteAsync()).Single().RetentionDays);
+        await editor.SetRetentionDaysAsync("Inventory", 0);
+        Assert.AreEqual(0, (await query.ExecuteAsync()).Single().RetentionDays);
+        await query.SetCategoryLevelAsync("inventory", LogLevel.Debug);
+        var rule = (await query.ExecuteAsync()).Single();
+        Assert.AreEqual(0, rule.RetentionDays);
+        Assert.AreEqual(LogLevel.Debug, rule.Level);
+
+        rule.Category = "Inventory.Renamed";
+        await editor.SaveAsync(rule, "Inventory");
+        rule = (await query.ExecuteAsync()).Single();
+        Assert.AreEqual("Inventory.Renamed", rule.Category);
+        Assert.AreEqual(0, rule.RetentionDays);
+        await editor.SetRetentionDaysAsync(rule.Category, null);
+        Assert.IsNull((await query.ExecuteAsync()).Single().RetentionDays);
+        rule.RetentionDays = 7;
+        await editor.SaveAsync(rule, rule.Category);
+        Assert.AreEqual(7, (await query.ExecuteAsync()).Single().RetentionDays);
+    }
+
+    [TestMethod]
+    public async Task CategoryRuleEditor_RejectsInvalidRetentionAndInvalidCategoryChanges()
+    {
+        await using var services = CreateServices();
+        var scopeFactory = services.GetRequiredService<IServiceScopeFactory>();
+        var editor = new CategoryRuleEditor(scopeFactory);
+        var query = new CategoryLevelQuery(scopeFactory);
+        await editor.SaveAsync(new CategoryLevel { Category = "Default", Level = LogLevel.Information, RetentionDays = 3 });
+        await editor.SaveAsync(new CategoryLevel { Category = "Inventory", Level = LogLevel.Warning, RetentionDays = 5 });
+
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => editor.SetRetentionDaysAsync("Inventory", -1));
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => editor.SetRetentionDaysAsync("Missing", 1));
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => editor.SaveAsync(new CategoryLevel { Category = "Inventory", Level = LogLevel.Warning, RetentionDays = -1 }, "Inventory"));
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => editor.SaveAsync(new CategoryLevel { Category = "inventory", Level = LogLevel.Warning }));
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => editor.SaveAsync(new CategoryLevel { Category = "Other", Level = LogLevel.Warning }, "Default"));
+        var rules = await query.ExecuteAsync();
+        Assert.AreEqual(2, rules.Length);
+        Assert.AreEqual(3, rules.Single(item => item.Category == "Default").RetentionDays);
+        Assert.AreEqual(5, rules.Single(item => item.Category == "Inventory").RetentionDays);
     }
 
     private static ServiceProvider CreateServices(QueryTrackingBehavior trackingBehavior = QueryTrackingBehavior.TrackAll)

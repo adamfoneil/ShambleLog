@@ -52,6 +52,8 @@ When `Logging:LogLevel` has entries, ShambleLog adds a provider-specific Trace f
 
 For entries that pass the gate, the resolved rule's `RetentionDays`, when set, is copied to the entry before middleware runs. A null value does not inherit retention from a less-specific rule; it leaves the entry's retention unchanged. Middleware can override the resulting entry value. Retention affects deletion only when the retention worker is enabled.
 
+In the category viewer, edit retention days beside the level badge or in the category editor. Leave it blank to leave the entry's retention unchanged; zero is a valid retention period. Changes affect entries processed after the rule is saved, not entries already stored.
+
 The writer reads the rules for each queued entry, so committed updates apply when an entry is processed, including entries already queued. This adds a database read per entry. The gate does not change `ILogger.IsEnabled` or prevent formatting and queuing; applicable provider-specific logging filters can still discard entries before this gate. Rule-read failures fault the writer like other database failures. Configure the category-level table in the EF model and apply a migration before enabling the provider.
 
 Resolve the singleton `SuppressedCategoryTracker` from dependency injection to inspect its thread-safe `Snapshot` array of distinct `(string Category, LogLevel SuppressedLevel)` pairs. Each pair contains the rejected entry's category and level, not the configured minimum. Only category-gate rejections are tracked, not entries discarded by earlier logging filters or skipped by middleware. Snapshots are independent copies; tracking stays in memory for the service's lifetime and is not yet exposed in the UI.

@@ -4,6 +4,7 @@
 @using ShambleLog.Core.Entities
 @using ShambleLog.Core.Queries
 @inject ContextMenuService ContextMenuService
+@inject CategoryRuleEditor CategoryRuleEditor
 
 @{
     var groups = CategorySearch.Filter(CategorySummaryProjection.Build(_rules, _summaries), _search);
@@ -18,6 +19,9 @@
                     <option value="@level">@level</option>
                 }
             </select>
+        </label>
+        <label>Retention (days)
+            <RadzenNumeric @bind-Value="_editing!.RetentionDays" TValue="int?" Min="0" ShowUpDown="false" Placeholder="Unset" Disabled="@_busy" Style="width: 6rem" aria-label="Retention days" title="Leave blank to keep the entry's retention unchanged" />
         </label>
         <div class="d-flex flex-shrink-0 gap-2">
             <RadzenButton Icon="save" ButtonStyle="ButtonStyle.Primary" Size="ButtonSize.Small" Click="@Save" Disabled="@_busy" aria-label="Save category" title="Save category" />
@@ -52,6 +56,10 @@
                 <div class="text-break">
                     <strong>@rule.Category</strong>
                     <span class="badge @CssUtil.GetLogLevelBadgeClass(rule.Level)">@rule.Level</span>
+                    <span class="d-inline-flex align-items-center gap-1 ms-1" title="Retention days; leave blank to keep the entry's retention unchanged">
+                        <RadzenNumeric TValue="int?" Value="@rule.RetentionDays" Change="@(days => SetRetentionDays(rule.Category, days))" Min="0" InputSize="InputSize.ExtraSmall" ShowUpDown="false" Placeholder="-" Disabled="@_busy" Style="width: 3.5rem" aria-label="@($"Retention days for {rule.Category}")" />
+                        <small>days</small>
+                    </span>
                     @if (rule.IsTemporary)
                     {
                         <span class="badge bg-secondary ms-2">Temporary</span>
@@ -171,14 +179,14 @@
     {
         _error = null;
         _originalCategory = rule.Category;
-        _editing = new CategoryLevel { Category = rule.Category, Level = rule.Level, IsTemporary = rule.IsTemporary };
+        _editing = new CategoryLevel { Category = rule.Category, Level = rule.Level, IsTemporary = rule.IsTemporary, RetentionDays = rule.RetentionDays };
     }
 
     private void Cancel() { _editing = null; _error = null; }
 
     private Task Save() => Run(async () =>
     {
-        await CategoryLevelQuery.SaveAsync(_editing!, _originalCategory);
+        await CategoryRuleEditor.SaveAsync(_editing!, _originalCategory);
         Cancel();
         await RulesChanged.InvokeAsync();
         await RefreshCore();
@@ -188,6 +196,13 @@
     {
         await CategoryLevelQuery.DeleteAsync(rule.Category);
         Cancel();
+        await RulesChanged.InvokeAsync();
+        await RefreshCore();
+    });
+
+    private Task SetRetentionDays(string category, int? days) => Run(async () =>
+    {
+        await CategoryRuleEditor.SetRetentionDaysAsync(category, days);
         await RulesChanged.InvokeAsync();
         await RefreshCore();
     });
