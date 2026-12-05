@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using System.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -34,11 +35,14 @@ public class RetentionPeriodService(
                 await using var scope = _scopeFactory.CreateAsyncScope();
                 var now = DateTime.UtcNow;
                 var cutoff = now - _options.DeleteAfter;
-                int deletedCount = await PurgeAsync(scope.ServiceProvider.GetRequiredService<ILoggingDbContext>(), now, cutoff, stoppingToken);
+                var context = scope.ServiceProvider.GetRequiredService<ILoggingDbContext>();
+                var start = Stopwatch.GetTimestamp();
+                int deletedCount = await PurgeAsync(context, now, cutoff, stoppingToken);
+                var elapsed = Stopwatch.GetElapsedTime(start);
 
                 if (_logger.IsEnabled(LogLevel.Information))
                 {
-                    _logger.LogInformation("Deleted {DeletedCount} log entries", deletedCount);
+                    _logger.LogInformation("Deleted {DeletedCount} log entries in {DurationMs} ms", deletedCount, elapsed.TotalMilliseconds);
                 }                
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

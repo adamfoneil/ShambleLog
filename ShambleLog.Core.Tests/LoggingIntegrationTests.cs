@@ -613,7 +613,7 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
         {
             DeleteAfter = TimeSpan.FromDays(1),
             Interval = TimeSpan.FromHours(1)
-        });
+        }, logRetentionInformation: true);
 
         await using (var scope = host.Services.CreateAsyncScope())
         {
@@ -639,6 +639,9 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
 
         Assert.IsFalse(entries.Any(entry => entry.Message == "expired"));
         Assert.AreEqual(1, entries.Count(entry => entry.Message == "retained"));
+        var deletionLog = Assert.ContainsSingle(entries.Where(entry => entry.Template == "Deleted {DeletedCount} log entries in {DurationMs} ms"));
+        Assert.AreEqual(1, Property(deletionLog, "DeletedCount").GetInt32());
+        Assert.IsGreaterThanOrEqualTo(0d, Property(deletionLog, "DurationMs").GetDouble());
     }
 
     [TestMethod]
@@ -1064,7 +1067,8 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
         bool failWrites = false,
         bool registerTwice = false,
         RetentionPeriodOptions? retentionPeriodOptions = null,
-        bool registerLogQuery = false)
+        bool registerLogQuery = false,
+        bool logRetentionInformation = false)
     {
         var databaseRoot = new InMemoryDatabaseRoot();
         return new HostBuilder()
@@ -1072,6 +1076,8 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
             {
                 logging.ClearProviders();
                 logging.SetMinimumLevel(LogLevel.Warning);
+                if (logRetentionInformation)
+                    logging.AddFilter(typeof(RetentionPeriodService).FullName, LogLevel.Information);
                 logging.AddShambleLog<LoggingTestDbContext>(shamble =>
                 {
                     if (retentionPeriodOptions is not null)
