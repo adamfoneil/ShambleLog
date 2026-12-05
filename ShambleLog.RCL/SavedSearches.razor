@@ -20,9 +20,12 @@
 @foreach (var saved in _searches.Where(item => string.IsNullOrWhiteSpace(_search) || item.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)))
 {
     var hasResults = _withResults.Contains(saved.Id);
+    var level = hasResults ? SavedSearchQuery.Deserialize(saved.Criteria)?.Level : null;
     <div class="d-flex justify-content-between align-items-center gap-2 border-bottom py-1" @key="saved.Id">
-        <button type="button" class="btn btn-link btn-sm p-0 text-start text-break @(hasResults ? "fw-bold" : null)" @onclick="() => Select(saved)"
-                title="@(hasResults ? $"{saved.Name} (has recent results)" : saved.Name)" aria-label="@($"Apply saved search {saved.Name}{(hasResults ? ", has results" : null)}")">@saved.Name</button>
+        <span class="@(level is { } value ? $"badge text-wrap text-start {CssUtil.GetLogLevelBadgeClass(value)}" : null)">
+            <button type="button" class="btn btn-link btn-sm p-0 text-start text-break @(hasResults ? "fw-bold" : null)" @onclick="() => Select(saved)"
+                    title="@(hasResults ? $"{saved.Name} (has recent results)" : saved.Name)" aria-label="@($"Apply saved search {saved.Name}{(hasResults ? ", has results" : null)}")">@saved.Name</button>
+        </span>
         <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Base" Size="ButtonSize.Small" Click="@(() => Delete(saved))" Disabled="@_busy" aria-label="@($"Delete saved search {saved.Name}")" title="Delete saved search" />
     </div>
 }

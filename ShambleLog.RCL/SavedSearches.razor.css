@@ -8,3 +8,11 @@
 .btn-link:hover {
     background-color: var(--bs-secondary-bg);
 }
+
+.badge .btn-link,
+.badge .btn-link:hover,
+.badge .btn-link:focus,
+.badge .btn-link:active {
+    color: inherit;
+    background-color: transparent;
+}
