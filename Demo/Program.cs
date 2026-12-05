@@ -24,6 +24,7 @@ builder.Services.AddDbContextFactory<ApplicationDbContext>(options => options.Us
 builder.Logging.AddShambleLog<ApplicationDbContext>(options => options
     .TrackEFCoreQueries()
     .WithHttpRequestLogging()
+    .WithRetentionPeriod(new() { DeleteAfter = TimeSpan.FromDays(3) })
     .WithBlazorUI<PostgreSQLLogQuery>(builder.Services));
 
 var app = builder.Build();
