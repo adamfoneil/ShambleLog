@@ -184,6 +184,55 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
 
     [TestMethod]
     [Timeout(10000, CooperativeCancellation = true)]
+    public async Task Log_CategoryRules_ApplyRetentionBeforeMiddleware()
+    {
+        var observed = new System.Collections.Concurrent.ConcurrentDictionary<string, int?>();
+        using var host = CreateLinkedHost(shamble => shamble.Use(async (context, next) =>
+        {
+            observed[context.Entry.Message] = context.Entry.RetentionDays;
+            if (context.Entry.Message == "middleware override")
+                context.Entry.RetentionDays = 42;
+            await next(context);
+        }));
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<LinkedLoggingDbContext>();
+            context.LogCategoryLevels.AddRange(
+                new CategoryLevel { Category = "Default", Level = LogLevel.Warning, RetentionDays = 30 },
+                new CategoryLevel { Category = "Example", Level = LogLevel.Warning, RetentionDays = 7 },
+                new CategoryLevel { Category = "Example.Detail", Level = LogLevel.Error, RetentionDays = 1 },
+                new CategoryLevel { Category = "Example.Unset", Level = LogLevel.Warning },
+                new CategoryLevel { Category = "Example.Zero", Level = LogLevel.Warning, RetentionDays = 0 });
+            await context.SaveChangesAsync(testContext.CancellationToken);
+        }
+
+        await host.StartAsync(testContext.CancellationToken);
+        var factory = host.Services.GetRequiredService<ILoggerFactory>();
+        factory.CreateLogger("Other").LogWarning("default");
+        factory.CreateLogger("example.Other").LogWarning("prefix");
+        factory.CreateLogger("Example.Detail.Child").LogError("specific");
+        factory.CreateLogger("Example.Detail.Child").LogWarning("rejected");
+        factory.CreateLogger("Example.Unset.Child").LogWarning("unset");
+        factory.CreateLogger("Example.Zero").LogWarning("zero");
+        factory.CreateLogger("Example").LogWarning("middleware override");
+        await host.StopAsync(testContext.CancellationToken);
+
+        await using var readScope = host.Services.CreateAsyncScope();
+        var entries = await readScope.ServiceProvider.GetRequiredService<LinkedLoggingDbContext>()
+            .LogEntries.AsNoTracking().ToListAsync(testContext.CancellationToken);
+        Assert.HasCount(6, entries);
+        Assert.AreEqual(30, entries.Single(entry => entry.Message == "default").RetentionDays);
+        Assert.AreEqual(7, entries.Single(entry => entry.Message == "prefix").RetentionDays);
+        Assert.AreEqual(1, entries.Single(entry => entry.Message == "specific").RetentionDays);
+        Assert.IsNull(entries.Single(entry => entry.Message == "unset").RetentionDays);
+        Assert.AreEqual(0, entries.Single(entry => entry.Message == "zero").RetentionDays);
+        Assert.AreEqual(42, entries.Single(entry => entry.Message == "middleware override").RetentionDays);
+        Assert.AreEqual(7, observed["middleware override"]);
+        Assert.IsFalse(observed.ContainsKey("rejected"));
+    }
+
+    [TestMethod]
+    [Timeout(10000, CooperativeCancellation = true)]
     public async Task SuppressedCategoryTracker_IsSingletonAndReturnsIndependentSnapshots()
     {
         using var host = CreateLinkedHost(_ => { }, registerTwice: true);

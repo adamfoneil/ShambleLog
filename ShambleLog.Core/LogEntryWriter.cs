@@ -77,10 +77,13 @@ internal sealed class CategoryLevelGate(ILoggingDbContext context, SuppressedCat
     public async Task<bool> IsEnabledAsync(LogEntry entry, CancellationToken cancellationToken)
     {
         var rules = await context.LogCategoryLevels.AsNoTracking().TagAsShambleLogInternal().ToListAsync(cancellationToken);
-        var minimumLevel = CategoryLevelResolver.FindEffective(rules, entry.Category)?.Level;
+        var rule = CategoryLevelResolver.FindEffective(rules, entry.Category);
+        var minimumLevel = rule?.Level;
         var isEnabled = minimumLevel is null || (minimumLevel != LogLevel.None && entry.Level >= minimumLevel);
         if (!isEnabled)
             suppressedCategories.Record(entry.Category, entry.Level);
+        else if (rule?.RetentionDays is int retentionDays)
+            entry.RetentionDays = retentionDays;
         return isEnabled;
     }
 

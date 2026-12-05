@@ -12,7 +12,9 @@ public class CategoryLevel
     public string Category { get; set; } = string.Empty;
     public LogLevel Level { get; set; }
     /// <summary>
-    /// indicates this was created through the UI and is intended to be safely removable in the UI
+    /// indicates this was created as an elevation from a lower level, and can be removed when the debugging need is over. 
+    /// This is used to avoid cluttering the database with temporary category levels that were created for debugging purposes.
     /// </summary>
     public bool IsTemporary { get; set; }
+    public int? RetentionDays { get; set; }
 }
