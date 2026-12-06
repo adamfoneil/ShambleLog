@@ -265,7 +265,7 @@ public static class BlazorPerformanceServiceCollectionExtensions
         if (window <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(window), "The rolling window must be greater than zero.");
 
-        services.TryAddSingleton<TimeProvider>(TimeProvider.System);
+        services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton(serviceProvider =>
             new BlazorPerformanceCollector(window, serviceProvider.GetRequiredService<TimeProvider>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, BlazorPerformanceHostedService>());
