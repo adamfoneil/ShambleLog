@@ -1,0 +1,140 @@
+@implements IDisposable
+@inject BlazorPerformanceCollector Metrics
+
+<PageTitle>Blazor Performance</PageTitle>
+
+<h1>Blazor performance</h1>
+<p class="text-muted">This server · All sessions · Rolling window: @_snapshot.Window (up to 20,000 recent measurements)</p>
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-4">
+        <div class="border rounded p-3">
+            <div class="text-muted">Active circuits</div>
+            <strong>@_snapshot.ActiveCircuits</strong>
+        </div>
+    </div>
+    <div class="col-sm-4">
+        <div class="border rounded p-3">
+            <div class="text-muted">Connected circuits</div>
+            <strong>@_snapshot.ConnectedCircuits</strong>
+        </div>
+    </div>
+    <div class="col-sm-4">
+        <div class="border rounded p-3">
+            <div class="text-muted">Navigations</div>
+            <strong>@_snapshot.Navigations.Sum(navigation => navigation.Count)</strong>
+        </div>
+    </div>
+</div>
+
+<h2 class="h4">Event handlers</h2>
+<p class="text-muted">Processing time in milliseconds; excludes child component event handling.</p>
+@AggregateTable(_snapshot.EventHandlers, "No event-handler measurements in this window.")
+
+<h2 class="h4 mt-4">Component parameter updates</h2>
+<p class="text-muted">Processing time in milliseconds.</p>
+@AggregateTable(_snapshot.ParameterUpdates, "No parameter-update measurements in this window.")
+
+<h2 class="h4 mt-4">Render batches</h2>
+<p class="text-muted">Render duration covers the render batch; diff size counts modified elements, not network bytes.</p>
+@AggregateTable(_snapshot.RenderDurations, "No render-duration measurements in this window.")
+@AggregateTable(_snapshot.RenderSizes, "No render-size measurements in this window.", "elements")
+
+<h2 class="h4 mt-4">Navigations by route</h2>
+@if (_snapshot.Navigations.Count == 0)
+{
+    <p>No navigation measurements in this window.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm">
+            <thead>
+                <tr><th scope="col">Route</th><th scope="col" class="text-end">Count</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var navigation in _snapshot.Navigations)
+                {
+                    <tr @key="navigation.Route">
+                        <td>@navigation.Route</td>
+                        <td class="text-end">@navigation.Count</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<p class="small text-muted">Metrics are in-memory and reset when this server restarts. Circuit counts are current; other values are measurements received within the selected window.</p>
+
+@code {
+    private static RenderFragment AggregateTable(IReadOnlyList<BlazorPerformanceAggregate> values, string emptyMessage, string unit = "ms") => @<text>
+        @if (values.Count == 0)
+        {
+            <p>@emptyMessage</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th scope="col">Name</th>
+                            <th scope="col" class="text-end">Count</th>
+                            <th scope="col" class="text-end">Avg (@unit)</th>
+                            <th scope="col" class="text-end">P95 (@unit)</th>
+                            <th scope="col" class="text-end">Max (@unit)</th>
+                            <th scope="col" class="text-end">Failures</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var value in values)
+                        {
+                            <tr @key="value.Name">
+                                <td class="text-break">@value.Name</td>
+                                <td class="text-end">@value.Count</td>
+                                <td class="text-end">@value.Average.ToString("N2")</td>
+                                <td class="text-end">@value.P95.ToString("N2")</td>
+                                <td class="text-end">@value.Maximum.ToString("N2")</td>
+                                <td class="text-end">@value.Failures</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </text>;
+
+    private readonly CancellationTokenSource _stop = new();
+    private BlazorPerformanceSnapshot _snapshot = new(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(5), 0, 0, [], [], [], [], []);
+
+    protected override void OnInitialized()
+    {
+        _snapshot = Metrics.GetSnapshot();
+        _ = RefreshPeriodically();
+    }
+
+    private async Task RefreshPeriodically()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_stop.Token))
+            {
+                var snapshot = Metrics.GetSnapshot();
+                await InvokeAsync(() =>
+                {
+                    _snapshot = snapshot;
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _stop.Dispose();
+    }
+}

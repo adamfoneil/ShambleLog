@@ -11,6 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddRadzenComponents();
+builder.Services.TrackBlazorPerformance(TimeSpan.FromMinutes(5));
 builder.Services.AddTransient<FakePaymentService>();
 
 var connectionString = builder.Configuration.GetConnectionString("Local");
