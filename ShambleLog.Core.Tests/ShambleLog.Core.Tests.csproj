@@ -24,6 +24,7 @@
     <Compile Include="..\ShambleLog.RCL\PropertyFilter.cs" Link="PropertyFilter.cs" />
     <Compile Include="..\ShambleLog.RCL\SavedSearchQuery.cs" Link="SavedSearchQuery.cs" />
     <Compile Include="..\ShambleLog.RCL\Span.cs" Link="Span.cs" />
+    <Compile Include="..\ShambleLog.RCL\BlazorPerformanceCollector.cs" Link="BlazorPerformanceCollector.cs" />
   </ItemGroup>
 
   <ItemGroup>
