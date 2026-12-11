@@ -155,8 +155,12 @@ public sealed class LogQueryTests
                 set(criteria, prefix);
                 Assert.IsEmpty(await query.ExecuteAsync(criteria, 0, int.MaxValue));
             }
-            set(criteria, "match");
+            set(criteria, "mAtCh");
             CollectionAssert.AreEqual(new long[] { 3, 1 }, (await query.ExecuteAsync(criteria, 0, int.MaxValue)).Select(row => row.Id).ToArray());
+            CollectionAssert.AreEqual(new long[] { 3, 1 }, (await query.ExecuteAsync(new LogQuery.EFCoreCriteria(), 0, int.MaxValue, criteria)).Select(row => row.LogEntryId).ToArray());
+            set(criteria, "!MaTcH");
+            Assert.AreEqual(2L, Assert.ContainsSingle(await query.ExecuteAsync(criteria, 0, 1)).Id);
+            Assert.AreEqual(2L, Assert.ContainsSingle(await query.ExecuteAsync(new LogQuery.EFCoreCriteria(), 0, 1, criteria)).LogEntryId);
             set(criteria, "-!match");
             CollectionAssert.AreEqual(new long[] { 3, 2, 1 }, (await query.ExecuteAsync(criteria, 0, int.MaxValue)).Select(row => row.Id).ToArray());
             set(criteria, "  ");
@@ -167,16 +171,52 @@ public sealed class LogQueryTests
         Assert.AreEqual(2L, Assert.ContainsSingle(await query.ExecuteAsync(caseCriteria, 0, int.MaxValue)).Id);
         caseCriteria.CategoryContains = null;
         caseCriteria.TemplateContains = "!MATCH";
-        CollectionAssert.AreEqual(new long[] { 3, 2, 1 }, (await query.ExecuteAsync(caseCriteria, 0, int.MaxValue)).Select(row => row.Id).ToArray());
+        CollectionAssert.AreEqual(new long[] { 2 }, (await query.ExecuteAsync(caseCriteria, 0, int.MaxValue)).Select(row => row.Id).ToArray());
         caseCriteria.TemplateContains = null;
         caseCriteria.MessageContains = "!MATCH";
-        CollectionAssert.AreEqual(new long[] { 3, 2, 1 }, (await query.ExecuteAsync(caseCriteria, 0, int.MaxValue)).Select(row => row.Id).ToArray());
+        CollectionAssert.AreEqual(new long[] { 2 }, (await query.ExecuteAsync(caseCriteria, 0, int.MaxValue)).Select(row => row.Id).ToArray());
 
         var combined = new LogQuery.Criteria
         {
             Date = DateOnly.FromDateTime(date), CategoryContains = "!mAtCh", TemplateContains = "other", MessageContains = "-match"
         };
         Assert.AreEqual(2L, Assert.ContainsSingle(await query.ExecuteAsync(combined, 0, int.MaxValue)).Id);
+    }
+
+    [TestMethod]
+    public async Task LogQuery_PropertiesMatchCaseInsensitivelyInBothQueryTypes()
+    {
+        await using var db = CreateContext();
+        var date = new DateTime(2026, 1, 15, 0, 0, 0, DateTimeKind.Utc);
+        var first = Entry(1, date, "first");
+        first.Properties = new() { ["Method"] = "GeT", ["Special"] = "A%_\\\"B" };
+        var second = Entry(2, date.AddMinutes(1), "second");
+        second.Properties = new() { ["METHOD"] = "POST", ["Special"] = "a%_\\\"b" };
+        var third = Entry(3, date.AddMinutes(2), "third");
+        third.Properties = new() { ["method"] = 123 };
+        var missing = Entry(4, date.AddMinutes(3), "missing");
+        foreach (var entry in new[] { first, second, third, missing })
+            entry.EFCoreEntry = new EFCoreEntry { CommandText = entry.Message };
+        db.LogEntries.AddRange(first, second, third, missing);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var query = new LogQuery(db);
+        var criteria = new LogQuery.Criteria { TimeExpression = "asc" };
+        foreach (var (filter, expected) in new (string, long[])[]
+        {
+            ("mEtHoD", [1, 2, 3]),
+            ("mEtHoD:gEt", [1]),
+            ("mEtHoD:-gEt", [2, 3, 4]),
+            ("mEtHoD:123", []),
+            ("special:\"a%_\\\\\\\"b\"", [1, 2]),
+            ("special:a", [])
+        })
+        {
+            criteria.PropertiesContain = filter;
+            CollectionAssert.AreEqual(expected, (await query.ExecuteAsync(criteria, 0, int.MaxValue)).Select(row => row.Id).ToArray(), filter);
+            CollectionAssert.AreEqual(expected, (await query.ExecuteAsync(new LogQuery.EFCoreCriteria(), 0, int.MaxValue, criteria)).Select(row => row.LogEntryId).ToArray(), filter);
+        }
     }
 
     [TestMethod]
