@@ -1140,9 +1140,11 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
-            modelBuilder.Entity<LogEntry>().Property(entry => entry.Properties).HasConversion(
-                properties => SerializeProperties(properties),
-                json => DeserializeProperties(json));
+            modelBuilder.Entity<LogEntry>().Property(entry => entry.Properties)
+                .HasConversion(
+                    properties => SerializeProperties(properties),
+                    json => DeserializeProperties(json))
+                .Metadata.SetValueComparer(TestDbContextHelper.CreatePropertiesValueComparer());
             modelBuilder.Entity<LinkedLogDetail>()
                 .HasOne(detail => detail.LogEntry)
                 .WithMany()
@@ -1194,9 +1196,11 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
         }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder) =>
-            modelBuilder.Entity<LogEntry>().Property(entry => entry.Properties).HasConversion(
-                properties => SerializeProperties(properties),
-                json => DeserializeProperties(json));
+            modelBuilder.Entity<LogEntry>().Property(entry => entry.Properties)
+                .HasConversion(
+                    properties => SerializeProperties(properties),
+                    json => DeserializeProperties(json))
+                .Metadata.SetValueComparer(TestDbContextHelper.CreatePropertiesValueComparer());
 
         private static string SerializeProperties(Dictionary<string, object?> properties) =>
             JsonSerializer.Serialize(properties);

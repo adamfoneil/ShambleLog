@@ -700,9 +700,11 @@ public sealed class LogQueryTests
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
-            modelBuilder.Entity<LogEntry>().Property(entry => entry.Properties).HasConversion(
-                properties => JsonSerializer.Serialize(properties, (JsonSerializerOptions?)null),
-                json => JsonSerializer.Deserialize<Dictionary<string, object?>>(json, (JsonSerializerOptions?)null)!);
+            modelBuilder.Entity<LogEntry>().Property(entry => entry.Properties)
+                .HasConversion(
+                    properties => JsonSerializer.Serialize(properties, (JsonSerializerOptions?)null),
+                    json => JsonSerializer.Deserialize<Dictionary<string, object?>>(json, (JsonSerializerOptions?)null)!)
+                .Metadata.SetValueComparer(TestDbContextHelper.CreatePropertiesValueComparer());
             modelBuilder.Entity<EFCoreEntry>().HasKey(entry => entry.LogEntryId);
             modelBuilder.Entity<EFCoreEntry>().HasOne(entry => entry.LogEntry).WithOne(entry => entry.EFCoreEntry)
                 .HasForeignKey<EFCoreEntry>(entry => entry.LogEntryId);
@@ -717,8 +719,10 @@ public sealed class LogQueryTests
         public DbSet<SavedSearch> SavedSearches { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder) =>
-            modelBuilder.Entity<LogEntry>().Property(entry => entry.Properties).HasConversion(
-                properties => JsonSerializer.Serialize(properties, (JsonSerializerOptions?)null),
-                json => JsonSerializer.Deserialize<Dictionary<string, object?>>(json, (JsonSerializerOptions?)null)!);
+            modelBuilder.Entity<LogEntry>().Property(entry => entry.Properties)
+                .HasConversion(
+                    properties => JsonSerializer.Serialize(properties, (JsonSerializerOptions?)null),
+                    json => JsonSerializer.Deserialize<Dictionary<string, object?>>(json, (JsonSerializerOptions?)null)!)
+                .Metadata.SetValueComparer(TestDbContextHelper.CreatePropertiesValueComparer());
     }
 }

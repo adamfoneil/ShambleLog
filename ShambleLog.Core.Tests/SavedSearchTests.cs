@@ -147,8 +147,10 @@ public sealed class SavedSearchTests
         public DbSet<SavedSearch> SavedSearches { get; set; } = null!;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder) =>
-            modelBuilder.Entity<LogEntry>().Property(entry => entry.Properties).HasConversion(
-                properties => JsonSerializer.Serialize(properties, (JsonSerializerOptions?)null),
-                json => JsonSerializer.Deserialize<Dictionary<string, object?>>(json, (JsonSerializerOptions?)null)!);
+            modelBuilder.Entity<LogEntry>().Property(entry => entry.Properties)
+                .HasConversion(
+                    properties => JsonSerializer.Serialize(properties, (JsonSerializerOptions?)null),
+                    json => JsonSerializer.Deserialize<Dictionary<string, object?>>(json, (JsonSerializerOptions?)null)!)
+                .Metadata.SetValueComparer(TestDbContextHelper.CreatePropertiesValueComparer());
     }
 }
