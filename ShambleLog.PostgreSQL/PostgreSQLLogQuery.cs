@@ -40,5 +40,6 @@ public class PostgreSQLLogQuery(ILoggingDbContext loggingDbContext) : LogQuery(l
         return (query, null);
     }
 
-    private static string Quote(string identifier) => $"\"{identifier.Replace("\"", "\"\"")}\"";
+    private static string Quote(string identifier) =>
+        $"\"{identifier.Replace("\"", "\"\"").Replace("{", "{{").Replace("}", "}}")}\"";
 }

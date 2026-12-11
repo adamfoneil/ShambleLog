@@ -89,6 +89,19 @@ public sealed class PostgreSQLLogQueryTests
         StringAssert.Contains(sql, "NOT");
     }
 
+    [TestMethod]
+    public void FilterProperties_QuotesMappedIdentifiersInRawSql()
+    {
+        using var db = new RenamedPostgreSQLContext(new DbContextOptionsBuilder<RenamedPostgreSQLContext>()
+            .UseNpgsql("Host=localhost;Database=unused;Username=unused").Options);
+        var (filtered, _) = new ExposedPostgreSQLLogQuery(db).Apply(db.LogEntries,
+            [("Method", JsonSerializer.SerializeToElement("Get"), false)]);
+
+        var sql = filtered.ToQueryString();
+        StringAssert.Contains(sql, "\"log{schema}\".\"Ent\"\"ries\"");
+        StringAssert.Contains(sql, "e.\"Prop{erties}\"");
+    }
+
     private sealed class FilterCapturedException : Exception;
 
     private sealed class CapturingPostgreSQLLogQuery(ILoggingDbContext db) : PostgreSQLLogQuery(db)
@@ -123,6 +136,20 @@ public sealed class PostgreSQLLogQueryTests
             modelBuilder.ApplyConfiguration(new CategoryLevelConfiguration());
             modelBuilder.ApplyConfiguration(new EFCoreEntryConfiguration());
             modelBuilder.ApplyConfiguration(new SavedSearchesConfiguration());
+        }
+    }
+
+    private sealed class RenamedPostgreSQLContext(DbContextOptions<RenamedPostgreSQLContext> options) : DbContext(options), ILoggingDbContext
+    {
+        public DbSet<LogEntry> LogEntries { get; set; } = null!;
+        public DbSet<CategoryLevel> LogCategoryLevels { get; set; } = null!;
+        public DbSet<SavedSearch> SavedSearches { get; set; } = null!;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.ApplyConfiguration(new LogEntryConfiguration());
+            modelBuilder.Entity<LogEntry>().ToTable("Ent\"ries", "log{schema}");
+            modelBuilder.Entity<LogEntry>().Property(entry => entry.Properties).HasColumnName("Prop{erties}");
         }
     }
 }
