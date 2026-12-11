@@ -35,7 +35,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="11.0.1" />
     <PackageReference Include="Radzen.Blazor" Version="13.7.0" />
-    <PackageReference Include="ShambleLog.Core" Version="1.2.2" />
+    <PackageReference Include="ShambleLog.Core" Version="1.2.3" />
   </ItemGroup>
 
 </Project>
