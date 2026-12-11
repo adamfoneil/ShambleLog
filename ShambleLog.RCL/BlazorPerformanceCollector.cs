@@ -173,12 +173,11 @@ public sealed class BlazorPerformanceCollector : IDisposable
     }
 
     private static BlazorPerformanceAggregate[] Aggregate(Measurement[] measurements, MeasurementKind kind) =>
-        measurements
+        [.. measurements
             .Where(measurement => measurement.Kind == kind)
             .GroupBy(measurement => measurement.Name)
             .Select(group => CreateAggregate(group.Key, group.Select(measurement => measurement.Value), group.Count(measurement => measurement.IsError)))
-            .OrderByDescending(aggregate => aggregate.P95)
-            .ToArray();
+            .OrderByDescending(aggregate => aggregate.P95)];
 
     private static BlazorPerformanceAggregate CreateAggregate(string name, IEnumerable<double> values, int failures)
     {
