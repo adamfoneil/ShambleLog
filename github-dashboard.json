@@ -1,0 +1,23 @@
+{
+  "Owner": null,
+  "IDECommand": "C:\\Users\\adamo\\source\\repos\\ShambleLog\\ShambleLog.slnx",
+  "InternalLinks": [
+    {
+      "Text": "Actions",
+      "Href": "actions",
+      "LinkType": "Unspecified"
+    },
+    {
+      "Text": "Issues",
+      "Href": "issues",
+      "LinkType": "Unspecified"
+    }
+  ],
+  "ExternalLinks": [
+    {
+      "Text": "Packages",
+      "Href": "https://www.nuget.org/packages?q=Shamblelog\u0026includeComputedFrameworks=true\u0026prerel=true",
+      "LinkType": "NuGet"
+    }
+  ]
+}
