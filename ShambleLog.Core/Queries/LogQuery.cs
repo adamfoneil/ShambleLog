@@ -27,13 +27,13 @@ public abstract class LogQuery(ILoggingDbContext loggingDbContext)
         /// <summary>Case-insensitive substring filter; prefix with ! or - to exclude matches.</summary>
         public string? CategoryContains { get; set; }
         public LogLevel? Level { get; set; }
-        /// <summary>Substring filter; prefix with ! or - to exclude matches.</summary>
+        /// <summary>Case-insensitive substring filter; prefix with ! or - to exclude matches.</summary>
         public string? TemplateContains { get; set; }
-        /// <summary>Substring filter; prefix with ! or - to exclude matches.</summary>
+        /// <summary>Case-insensitive substring filter; prefix with ! or - to exclude matches.</summary>
         public string? MessageContains { get; set; }
         /// <summary>
         /// Comma-separated property names or string value pairs, e.g. UserId, Method:-Get.
-        /// A name alone matches any value. Prefix a value with "-" to exclude matching logs.
+        /// Names and string values are case-insensitive. A name alone matches any value. Prefix a value with "-" to exclude matching logs.
         /// Quote values containing commas and escape quotes with a backslash.
         /// </summary>
         public string? PropertiesContain { get; set; }
@@ -227,7 +227,7 @@ public abstract class LogQuery(ILoggingDbContext loggingDbContext)
         return query;
     }
 
-    private static IQueryable<LogEntry> ApplyCriteria(IQueryable<LogEntry> query, Criteria criteria)
+    internal static IQueryable<LogEntry> ApplyCriteria(IQueryable<LogEntry> query, Criteria criteria)
     {
         query = ApplyDateFilter(query, criteria.Date);
         if (!string.IsNullOrWhiteSpace(criteria.CategoryContains))
@@ -243,15 +243,15 @@ public abstract class LogQuery(ILoggingDbContext loggingDbContext)
         {
             var (value, exclude) = ParseContains(criteria.TemplateContains);
             query = exclude
-                ? query.Where(entry => !entry.Template.Contains(value))
-                : query.Where(entry => entry.Template.Contains(value));
+                ? query.Where(entry => !entry.Template.ToLower().Contains(value.ToLower()))
+                : query.Where(entry => entry.Template.ToLower().Contains(value.ToLower()));
         }
         if (!string.IsNullOrWhiteSpace(criteria.MessageContains))
         {
             var (value, exclude) = ParseContains(criteria.MessageContains);
             query = exclude
-                ? query.Where(entry => !entry.Message.Contains(value))
-                : query.Where(entry => entry.Message.Contains(value));
+                ? query.Where(entry => !entry.Message.ToLower().Contains(value.ToLower()))
+                : query.Where(entry => entry.Message.ToLower().Contains(value.ToLower()));
         }
         return ParseTimeExpression(query, criteria.TimeExpression ?? "", criteria.Date);
     }
@@ -365,14 +365,17 @@ public class ClientSideLogQuery(ILoggingDbContext loggingDbContext) : LogQuery(l
     private static bool MatchesProperties(LogEntry entry, (string Key, JsonElement Value, bool Exclude)[] properties) =>
         properties.All(property =>
         {
-            var matches = entry.Properties.TryGetValue(property.Key, out var value) &&
+            var matches = entry.Properties.Any(pair =>
+                string.Equals(pair.Key, property.Key, StringComparison.OrdinalIgnoreCase) &&
                 (property.Value.ValueKind == JsonValueKind.Undefined ||
-                    JsonContains(JsonSerializer.SerializeToElement(value), property.Value));
+                    JsonContains(JsonSerializer.SerializeToElement(pair.Value), property.Value)));
             return property.Exclude ? !matches : matches;
         });
 
     private static bool JsonContains(JsonElement actual, JsonElement expected)
     {
+        if (actual.ValueKind == JsonValueKind.String && expected.ValueKind == JsonValueKind.String)
+            return string.Equals(actual.GetString(), expected.GetString(), StringComparison.OrdinalIgnoreCase);
         if (actual.ValueKind == JsonValueKind.Object && expected.ValueKind == JsonValueKind.Object)
             return expected.EnumerateObject().All(property =>
                 actual.TryGetProperty(property.Name, out var value) && JsonContains(value, property.Value));
