@@ -27,43 +27,48 @@
     </div>
 </div>
 
-<h2 class="h4">Event handlers</h2>
-<p class="text-muted">Processing time in milliseconds; excludes child component event handling.</p>
-@AggregateTable(_snapshot.EventHandlers, "No event-handler measurements in this window.")
-
-<h2 class="h4 mt-4">Component parameter updates</h2>
-<p class="text-muted">Processing time in milliseconds.</p>
-@AggregateTable(_snapshot.ParameterUpdates, "No parameter-update measurements in this window.")
-
-<h2 class="h4 mt-4">Render batches</h2>
-<p class="text-muted">Render duration covers the render batch; diff size counts modified elements, not network bytes.</p>
-@AggregateTable(_snapshot.RenderDurations, "No render-duration measurements in this window.")
-@AggregateTable(_snapshot.RenderSizes, "No render-size measurements in this window.", "elements")
-
-<h2 class="h4 mt-4">Navigations by route</h2>
-@if (_snapshot.Navigations.Count == 0)
-{
-    <p>No navigation measurements in this window.</p>
-}
-else
-{
-    <div class="table-responsive">
-        <table class="table table-sm">
-            <thead>
-                <tr><th scope="col">Route</th><th scope="col" class="text-end">Count</th></tr>
-            </thead>
-            <tbody>
-                @foreach (var navigation in _snapshot.Navigations)
-                {
-                    <tr @key="navigation.Route">
-                        <td>@navigation.Route</td>
-                        <td class="text-end">@navigation.Count</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
-}
+<RadzenTabs>
+    <Tabs>
+        <RadzenTabsItem Text="Event Handlers">
+            <p class="text-muted">Processing time in milliseconds; excludes child component event handling.</p>
+            @AggregateTable(_snapshot.EventHandlers, "No event-handler measurements in this window.")
+        </RadzenTabsItem>
+        <RadzenTabsItem Text="Component Parameter Updates">
+            <p class="text-muted">Processing time in milliseconds.</p>
+            @AggregateTable(_snapshot.ParameterUpdates, "No parameter-update measurements in this window.")
+        </RadzenTabsItem>
+        <RadzenTabsItem Text="Render Batches">
+            <p class="text-muted">Render duration covers the render batch; diff size counts modified elements, not network bytes.</p>
+            @AggregateTable(_snapshot.RenderDurations, "No render-duration measurements in this window.")
+            @AggregateTable(_snapshot.RenderSizes, "No render-size measurements in this window.", "elements")
+        </RadzenTabsItem>
+        <RadzenTabsItem Text="Navigations">
+            @if (_snapshot.Navigations.Count == 0)
+            {
+                <p>No navigation measurements in this window.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr><th scope="col">Route</th><th scope="col" class="text-end">Count</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var navigation in _snapshot.Navigations)
+                            {
+                                <tr @key="navigation.Route">
+                                    <td>@navigation.Route</td>
+                                    <td class="text-end">@navigation.Count</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </RadzenTabsItem>
+    </Tabs>
+</RadzenTabs>
 
 <p class="small text-muted">Metrics are in-memory and reset when this server restarts. Circuit counts are current; other values are measurements received within the selected window.</p>
 
