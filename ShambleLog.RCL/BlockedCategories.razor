@@ -17,15 +17,35 @@
             summary.DisplayCategory,
             Levels = _suppressed.Where(item => item.Category == summary.Result.Category
                     && item.SuppressedLevel < group.CategoryLevel.Level)
-                .Select(item => item.SuppressedLevel).Distinct().Order().ToArray()
+                .Select(item => new
+                {
+                    item.SuppressedLevel,
+                    item.BlockedAt
+                }).OrderBy(item => item.SuppressedLevel).ToArray()
         }).Where(item => item.Levels.Length > 0 && CategorySearch.Matches(item.Category, _search)).ToArray()
     }).Where(group => group.Categories.Length > 0).ToArray();
+
+    if (_sortByRecent)
+    {
+        blocked = blocked.Select(group => new
+        {
+            group.Rule,
+            Categories = group.Categories
+                .OrderByDescending(c => c.Levels.Max(l => l.BlockedAt))
+                .ToArray()
+        }).ToArray();
+    }
+
     var blockedCount = blocked.Sum(group => group.Categories.Length);
 }
 
-<div class="d-flex gap-2 mb-2">
+<div class="d-flex gap-2 mb-2 align-items-center">
     <RadzenTextBox @bind-Value="_search" Immediate="true" Placeholder="Search categories" aria-label="Search blocked categories" />
     <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="Refresh" disabled="@_busy">Refresh</button>
+    <label class="ms-auto small mb-0">
+        <input type="checkbox" @bind="_sortByRecent" />
+        Sort by recent
+    </label>
 </div>
 @if (_error is not null)
 {
@@ -48,8 +68,9 @@
                 @foreach (var level in item.Levels)
                 {
                     <button type="button" class="btn btn-sm btn-outline-primary" disabled="@_busy"
-                            @onclick="() => SetLevel(item.Category, level)" title="Allow @level logs for @item.Category without changing the parent rule">
-                        Allow @level
+                            @onclick="() => SetLevel(item.Category, level.SuppressedLevel)" 
+                            title="Allow @level.SuppressedLevel logs for @item.Category (blocked @FormatTime(level.BlockedAt))">
+                        Allow @level.SuppressedLevel <span class="text-muted small">(@FormatTime(level.BlockedAt))</span>
                     </button>
                 }
             </div>
@@ -63,13 +84,14 @@
     [Parameter] public int RulesVersion { get; set; }
 
     private CategoryLevel[] _rules = [];
-    private (string Category, LogLevel SuppressedLevel)[] _suppressed = [];
+    private (string Category, LogLevel SuppressedLevel, DateTime BlockedAt)[] _suppressed = [];
     private string? _search;
     private string? _error;
     private bool _busy;
     private bool _refreshPending;
     private bool _initialized;
     private int _lastRulesVersion;
+    private bool _sortByRecent;
 
     protected override Task OnParametersSetAsync()
     {
@@ -125,5 +147,22 @@
                 await Refresh();
             }
         }
+    }
+
+    private string FormatTime(DateTime blockedAt)
+    {
+        var now = DateTime.UtcNow;
+        var age = now - blockedAt;
+
+        if (age.TotalSeconds < 60)
+            return "just now";
+        if (age.TotalMinutes < 60)
+            return $"{(int)age.TotalMinutes}m ago";
+        if (age.TotalHours < 24)
+            return $"{(int)age.TotalHours}h ago";
+        if (age.TotalDays < 7)
+            return $"{(int)age.TotalDays}d ago";
+
+        return blockedAt.ToString("g");
     }
 }

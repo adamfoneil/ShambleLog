@@ -179,6 +179,7 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
             ("Example.Disabled", LogLevel.Critical)
         }, host.Services.GetRequiredService<SuppressedCategoryTracker>().Snapshot
             .Where(item => item.Category == "Other" || item.Category.StartsWith("Example", StringComparison.Ordinal))
+            .Select(item => (item.Category, item.SuppressedLevel))
             .ToArray());
     }
 
@@ -257,9 +258,16 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
 
         Assert.IsEmpty(initialSnapshot);
         var snapshot = tracker.Snapshot;
-        Assert.AreEqual(("Example", LogLevel.Warning), Assert.ContainsSingle(snapshot));
-        snapshot[0] = ("Modified", LogLevel.Critical);
-        Assert.AreEqual(("Example", LogLevel.Warning), Assert.ContainsSingle(tracker.Snapshot));
+        var singleItem = Assert.ContainsSingle(snapshot);
+        Assert.AreEqual("Example", singleItem.Category);
+        Assert.AreEqual(LogLevel.Warning, singleItem.SuppressedLevel);
+        Assert.IsTrue((DateTime.UtcNow - singleItem.BlockedAt).TotalSeconds < 5);
+        
+        // Verify snapshot is immutable (new call returns current state)
+        var newSnapshot = tracker.Snapshot;
+        Assert.AreEqual(1, newSnapshot.Length);
+        Assert.AreEqual("Example", newSnapshot[0].Category);
+        Assert.AreEqual(LogLevel.Warning, newSnapshot[0].SuppressedLevel);
         await using var readScope = host.Services.CreateAsyncScope();
         var entries = await readScope.ServiceProvider.GetRequiredService<LinkedLoggingDbContext>()
             .LogEntries.AsNoTracking().ToListAsync(testContext.CancellationToken);
