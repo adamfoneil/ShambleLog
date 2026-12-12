@@ -12,9 +12,9 @@ public sealed class SuppressedCategoryTracker
         get
         {
             lock (_lock)
-                return _entries
-                    .Select(kvp => (kvp.Key.Category, kvp.Key.SuppressedLevel, kvp.Value))
-                    .ToArray();
+            {
+                return [.. _entries.Select(kvp => (kvp.Key.Category, kvp.Key.SuppressedLevel, kvp.Value))];
+            }                
         }
     }
 
@@ -23,8 +23,7 @@ public sealed class SuppressedCategoryTracker
         lock (_lock)
         {
             var key = (category, suppressedLevel);
-            if (!_entries.ContainsKey(key))
-                _entries[key] = DateTime.UtcNow;
+            if (!_entries.ContainsKey(key)) _entries[key] = DateTime.UtcNow;
         }
     }
 }
