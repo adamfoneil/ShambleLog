@@ -79,7 +79,15 @@
                     }
                     else
                     {
-                        @entry.Message
+                        var (displayMessage, shouldPreformat) = ExtractPreHint(entry.Message);
+                        if (shouldPreformat)
+                        {
+                            <pre>@displayMessage</pre>
+                        }
+                        else
+                        {
+                            @displayMessage
+                        }
                         <CopyButton Value="@entry.Message" class="ms-2" />
                     }
                     @if (TraceSelected.HasDelegate)
@@ -133,40 +141,48 @@
                         }
                         @if (entry.Properties.Count > 0)
                         {
-                            <strong>Properties</strong>
-                            <table class="table table-sm table-bordered properties-table">
-                                <thead><tr><th>Key</th><th>Value</th></tr></thead>
-                                <tbody>
-                                    @foreach (var property in entry.Properties)
-                                    {
-                                        var pinned = _pinnedProperties.Contains(property.Key);
-                                        var propertyFilter = PropertyFilter.Create(property.Key, property.Value);
-                                        <tr>
-                                            <td>
-                                                <span style="white-space: nowrap;" title="@property.Key">
-                                                    <span class="me-1">@property.Key</span>
-                                                
-                                                    <button type="button" class="btn btn-sm @(pinned ? "btn-primary" : "btn-outline-secondary") pin-prop-btn"
-                                                        @onclick="() => TogglePinnedProperty(property.Key)"
-                                                        title="@(pinned ? "Remove from columns" : "Add to columns")"
-                                                        aria-label="@($"{(pinned ? "Unpin" : "Pin")} {property.Key}")">@(pinned ? "−" : "+")</button>
-                                                </span>
-                                            </td>
-                                            <td>
-                                                @FormatPropertyValue(property.Value)
-                                                @if (PropertyFilterSelected.HasDelegate)
-                                                {
-                                                    <button type="button" class="btn btn-sm btn-outline-secondary pin-prop-btn"
-                                                            disabled="@(propertyFilter is null)"
-                                                            @onclick="() => PinAndFilter(property.Key, propertyFilter!)"
-                                                            title="@(propertyFilter is null ? "This property value cannot be represented by the string property-filter syntax" : $"Pin {property.Key} and filter by this value")"
-                                                            aria-label="@($"Pin {property.Key} and filter by this value")">Pin and filter</button>
-                                                }
-                                            </td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
+                            var omittedProps = ExtractOmitProperties(entry.Message);
+                            var visibleProperties = entry.Properties
+                                .Where(p => !omittedProps.Contains(p.Key, StringComparer.OrdinalIgnoreCase))
+                                .ToList();
+
+                            @if (visibleProperties.Count > 0)
+                            {
+                                <strong>Properties</strong>
+                                <table class="table table-sm table-bordered properties-table">
+                                    <thead><tr><th>Key</th><th>Value</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var property in visibleProperties)
+                                        {
+                                            var pinned = _pinnedProperties.Contains(property.Key);
+                                            var propertyFilter = PropertyFilter.Create(property.Key, property.Value);
+                                            <tr>
+                                                <td>
+                                                    <span style="white-space: nowrap;" title="@property.Key">
+                                                        <span class="me-1">@property.Key</span>
+
+                                                        <button type="button" class="btn btn-sm @(pinned ? "btn-primary" : "btn-outline-secondary") pin-prop-btn"
+                                                            @onclick="() => TogglePinnedProperty(property.Key)"
+                                                            title="@(pinned ? "Remove from columns" : "Add to columns")"
+                                                            aria-label="@($"{(pinned ? "Unpin" : "Pin")} {property.Key}")">@(pinned ? "−" : "+")</button>
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    @FormatPropertyValue(property.Value)
+                                                    @if (PropertyFilterSelected.HasDelegate)
+                                                    {
+                                                        <button type="button" class="btn btn-sm btn-outline-secondary pin-prop-btn"
+                                                                disabled="@(propertyFilter is null)"
+                                                                @onclick="() => PinAndFilter(property.Key, propertyFilter!)"
+                                                                title="@(propertyFilter is null ? "This property value cannot be represented by the string property-filter syntax" : $"Pin {property.Key} and filter by this value")"
+                                                                aria-label="@($"Pin {property.Key} and filter by this value")">Pin and filter</button>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
                         }
                         @if (string.IsNullOrWhiteSpace(entry.Exception) && entry.Properties.Count == 0)
                         {
@@ -252,4 +268,54 @@
         LogLevel.Critical => "log-row-critical",
         _ => ""
     };
+
+    private static (string displayValue, bool shouldPreformat) ExtractPreHint(object? value)
+    {
+        var formatted = FormatPropertyValue(value);
+        if (string.IsNullOrWhiteSpace(formatted))
+            return (formatted ?? "", false);
+
+        const string preHintPrefix = "/pre:";
+        var lines = formatted.Split('\n');
+
+        if (lines.Length > 0 && lines[0].TrimStart().StartsWith(preHintPrefix))
+        {
+            var hintLine = lines[0].TrimStart();
+            var hintPart = hintLine.Substring(preHintPrefix.Length);
+
+            if (bool.TryParse(hintPart.Split(' ', '\t')[0], out var shouldPreformat))
+            {
+                var remainingContent = string.Join("\n", lines.Skip(1));
+                return (remainingContent, shouldPreformat);
+            }
+        }
+
+        return (formatted ?? "", false);
+    }
+
+    private static HashSet<string> ExtractOmitProperties(object? value)
+    {
+        var formatted = FormatPropertyValue(value);
+        if (string.IsNullOrWhiteSpace(formatted))
+            return [];
+
+        const string omitPropPrefix = "/omitprop:";
+        var omittedProps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var line in formatted.Split('\n'))
+        {
+            var trimmedLine = line.Trim();
+            if (trimmedLine.StartsWith(omitPropPrefix))
+            {
+                var propPart = trimmedLine.Substring(omitPropPrefix.Length).Trim();
+                var propName = propPart.Split(' ', '\t')[0];
+                if (!string.IsNullOrWhiteSpace(propName))
+                {
+                    omittedProps.Add(propName);
+                }
+            }
+        }
+
+        return omittedProps;
+    }
 }
