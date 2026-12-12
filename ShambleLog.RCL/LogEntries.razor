@@ -277,17 +277,29 @@
 
         const string preHintPrefix = "/pre:";
         var lines = formatted.Split('\n');
+        var hintLineIndex = -1;
+        bool shouldPreformat = false;
 
-        if (lines.Length > 0 && lines[0].TrimStart().StartsWith(preHintPrefix))
+        for (int i = 0; i < lines.Length; i++)
         {
-            var hintLine = lines[0].TrimStart();
-            var hintPart = hintLine.Substring(preHintPrefix.Length);
-
-            if (bool.TryParse(hintPart.Split(' ', '\t')[0], out var shouldPreformat))
+            var trimmedLine = lines[i].Trim();
+            if (trimmedLine.StartsWith(preHintPrefix))
             {
-                var remainingContent = string.Join("\n", lines.Skip(1));
-                return (remainingContent, shouldPreformat);
+                var hintPart = trimmedLine.Substring(preHintPrefix.Length);
+                if (bool.TryParse(hintPart.Split(' ', '\t')[0], out var parsed))
+                {
+                    hintLineIndex = i;
+                    shouldPreformat = parsed;
+                    break;
+                }
             }
+        }
+
+        if (hintLineIndex >= 0)
+        {
+            var remainingLines = new List<string>(lines.Where((_, i) => i != hintLineIndex));
+            var remainingContent = string.Join("\n", remainingLines);
+            return (remainingContent, shouldPreformat);
         }
 
         return (formatted ?? "", false);
