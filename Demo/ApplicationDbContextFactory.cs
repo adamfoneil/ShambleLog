@@ -24,6 +24,11 @@ public class ApplicationDbContextFactory : IDesignTimeDbContextFactory<Applicati
             .UseNpgsql(connectionString)
             .Options;
 
-        return new ApplicationDbContext(options);
+        // Create a minimal logger factory for design-time
+        var loggerFactory = LoggerFactory.Create(builder => builder.AddConsole());
+        var logger = loggerFactory.CreateLogger<ApplicationDbContext>();
+
+        return new ApplicationDbContext(options, logger);
     }
 }
+

@@ -42,6 +42,7 @@ app.UseHttpsRedirection();
 
 app.MapStaticAssets();
 app.MapPaymentApi();
+app.MapDemoApi();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

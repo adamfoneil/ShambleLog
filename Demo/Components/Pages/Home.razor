@@ -1,10 +1,13 @@
 ﻿@page "/"
 @using ShambleLog.Core.Queries
 @using ShambleLog.RCL
+@using Demo.Entities
+@using Microsoft.EntityFrameworkCore
 @inject CategoryLevelQuery CategoryLevelQuery
 @inject ScopedQueryRunner Queries
 @inject IJSRuntime JS
 @inject ILogger<Home> Logger
+@inject IDbContextFactory<ApplicationDbContext> ContextFactory
 
 <PageTitle>Home</PageTitle>
 
@@ -25,12 +28,32 @@
     </p>
 </section>
 
+<section class="mb-4" aria-labelledby="demo-item-heading">
+    <h2 id="demo-item-heading">ChangeTracker debug view demo</h2>
+    <p>Create a demo item to log the Entity Framework Core ChangeTracker debug view with preformatting.</p>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-secondary" disabled="@_isCreatingItem" @onclick="CreateDemoItemAsync">Create demo item</button>
+    </div>
+    @if (_itemStatus is not null)
+    {
+        <p class="mt-2 @(_itemError ? "text-danger" : "text-success")" role="status">@_itemStatus</p>
+    }
+    <p class="mt-2 text-muted">
+        After creating, refresh the logs below to see the ChangeTracker debug view logged with preformatting.
+        Look for entries marked with /pre:true to see the formatted output.
+    </p>
+</section>
+
 <LogViewer CategoryLevelQuery="CategoryLevelQuery" Queries="Queries" EFCoreEnabled="true" />
 
 @code {
     private bool _isSending;
     private bool _hasError;
     private string? _status;
+
+    private bool _isCreatingItem;
+    private bool _itemError;
+    private string? _itemStatus;
 
     private async Task SendPaymentAsync(bool shouldThrow)
     {
@@ -59,6 +82,42 @@
         finally
         {
             _isSending = false;
+        }
+    }
+
+    private async Task CreateDemoItemAsync()
+    {
+        if (_isCreatingItem)
+            return;
+
+        _isCreatingItem = true;
+        _itemError = false;
+        _itemStatus = "Creating demo item...";
+
+        try
+        {
+            await using var context = await ContextFactory.CreateDbContextAsync();
+            var item = new DemoItem
+            {
+                Name = $"Demo Item {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}",
+                Description = "Created from Home page button click to demonstrate ChangeTracker logging"
+            };
+
+            context.DemoItems.Add(item);
+            await context.SaveChangesAsync();
+
+            _itemStatus = $"Demo item created successfully (ID: {item.Id})";
+            Logger.LogInformation("Demo item created with ID {ItemId}", item.Id);
+        }
+        catch (Exception ex)
+        {
+            _itemError = true;
+            _itemStatus = $"Error creating demo item: {ex.Message}";
+            Logger.LogError(ex, "Failed to create demo item");
+        }
+        finally
+        {
+            _isCreatingItem = false;
         }
     }
 
