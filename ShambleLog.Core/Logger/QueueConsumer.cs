@@ -18,11 +18,10 @@ public class QueueConsumer(LogEntryQueue queue, IServiceProvider serviceProvider
             {
                 static async Task terminal(LogEntryContext context)
                 {
-                    var dbContext = context.Services.GetRequiredService<ILoggingDbContext>();
-                    dbContext.LogEntries.Add(context.Entry);
-
                     using (LogEntryQueue.SuppressInternalLogging())
                     {
+                        var dbContext = context.Services.GetRequiredService<ILoggingDbContext>();
+                        dbContext.LogEntries.Add(context.Entry);
                         await dbContext.SaveChangesAsync(context.CancellationToken);
                     }
                 }
