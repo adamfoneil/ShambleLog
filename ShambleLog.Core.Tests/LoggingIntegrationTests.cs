@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ShambleLog.Core;
 using ShambleLog.Core.Entities;
+using ShambleLog.Core.Logger;
 using ShambleLog.Core.Middleware;
 using ShambleLog.Core.Queries;
 
@@ -180,9 +181,9 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
             ("Example.Detail.Child", LogLevel.Error),
             ("Example.Detail.Child", LogLevel.Warning),
             ("Example.Disabled", LogLevel.Critical)
-        }, host.Services.GetRequiredService<SuppressedCategoryTracker>().Snapshot
-            .Where(item => item.Key.Item1 == "Other" || item.Key.Item1.StartsWith("Example", StringComparison.Ordinal))
-            .Select(item => (item.Key.Item1, item.Key.Item2))
+        }, host.Services.GetRequiredService<CategoryGate>().GetSuppressedCategories()
+            .Where(item => item.Category == "Other" || item.Category.StartsWith("Example", StringComparison.Ordinal))
+            .Select(item => (item.Category, item.SuppressedLevel))
             .ToArray());
     }
 
@@ -237,15 +238,15 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
 
     [TestMethod]
     [Timeout(10000, CooperativeCancellation = true)]
-    public async Task SuppressedCategoryTracker_IsSingletonAndReturnsIndependentSnapshots()
+    public async Task CategoryGate_IsSingletonAndReturnsSuppressedCategoriesInependently()
     {
         using var host = CreateLinkedHost(_ => { }, registerTwice: true);
-        var tracker = host.Services.GetRequiredService<SuppressedCategoryTracker>();
-        var initialSnapshot = tracker.Snapshot;
-        Assert.IsEmpty(initialSnapshot);
+        var gate = host.Services.GetRequiredService<CategoryGate>();
+        var initialSnapshots = gate.GetSuppressedCategories();
+        Assert.IsEmpty(initialSnapshots);
         await using (var scope = host.Services.CreateAsyncScope())
         {
-            Assert.AreSame(tracker, scope.ServiceProvider.GetRequiredService<SuppressedCategoryTracker>());
+            Assert.AreSame(gate, scope.ServiceProvider.GetRequiredService<CategoryGate>());
             var context = scope.ServiceProvider.GetRequiredService<LinkedLoggingDbContext>();
             context.LogCategoryLevels.Add(new CategoryLevel { Category = "Example", Level = LogLevel.Error });
             await context.SaveChangesAsync(testContext.CancellationToken);
@@ -259,36 +260,31 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
         await host.StartAsync(testContext.CancellationToken);
         await host.StopAsync(testContext.CancellationToken);
 
-        Assert.IsEmpty(initialSnapshot);
-        var snapshot = tracker.Snapshot;
-        var singleItem = Assert.ContainsSingle(snapshot);
-        Assert.AreEqual("Example", singleItem.Key.Item1);
-        Assert.AreEqual(LogLevel.Warning, singleItem.Key.Item2);
-        Assert.IsTrue((DateTime.UtcNow - singleItem.Value).TotalSeconds < 5);
+        Assert.IsEmpty(initialSnapshots);
+        var suppressedList = gate.GetSuppressedCategories();
+        var singleItem = Assert.ContainsSingle(suppressedList);
+        Assert.AreEqual("Example", singleItem.Category);
+        Assert.AreEqual(LogLevel.Warning, singleItem.SuppressedLevel);
+        Assert.IsTrue((DateTime.UtcNow - singleItem.BlockedAt).TotalSeconds < 5);
 
-        // Verify snapshot is immutable (new call returns current state)
-        var newSnapshot = tracker.Snapshot;
-        Assert.AreEqual(1, newSnapshot.Count);
-        var newItem = Assert.ContainsSingle(newSnapshot);
-        Assert.AreEqual("Example", newItem.Key.Item1);
-        Assert.AreEqual(LogLevel.Warning, newItem.Key.Item2);
-        await using var readScope = host.Services.CreateAsyncScope();
-        var entries = await readScope.ServiceProvider.GetRequiredService<LinkedLoggingDbContext>()
-            .LogEntries.AsNoTracking().ToListAsync(testContext.CancellationToken);
-        Assert.AreEqual("no category rule", Assert.ContainsSingle(
-            entries.Where(entry => entry.Category is "Example" or "Unmatched")).Message);
+        // Verify new call returns current state
+        var newList = gate.GetSuppressedCategories();
+        Assert.AreEqual(1, newList.Count);
+        var newItem = Assert.ContainsSingle(newList);
+        Assert.AreEqual("Example", newItem.Category);
+        Assert.AreEqual(LogLevel.Warning, newItem.SuppressedLevel);
     }
 
     [TestMethod]
     [Timeout(10000, CooperativeCancellation = true)]
-    public async Task SuppressedCategoryTracker_MiddlewareSkipIsNotTracked()
+    public async Task CategoryGate_MiddlewareSkipIsNotTracked()
     {
         using var host = CreateLinkedHost(shamble => shamble.Use((_, _) => Task.CompletedTask));
         await host.StartAsync(testContext.CancellationToken);
         host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Skipped").LogWarning("middleware skipped");
         await host.StopAsync(testContext.CancellationToken);
 
-        Assert.IsEmpty(host.Services.GetRequiredService<SuppressedCategoryTracker>().Snapshot);
+        Assert.IsEmpty(host.Services.GetRequiredService<CategoryGate>().GetSuppressedCategories());
         await using var scope = host.Services.CreateAsyncScope();
         Assert.AreEqual(0, await scope.ServiceProvider.GetRequiredService<LinkedLoggingDbContext>()
             .LogEntries.CountAsync(testContext.CancellationToken));

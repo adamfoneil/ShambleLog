@@ -60,6 +60,17 @@ public class CategoryGate(IDbFactory dbFactory)
     }
 
     /// <summary>
+    /// Returns suppressed categories as a list of SuppressedCategory DTOs.
+    /// </summary>
+    public IReadOnlyList<SuppressedCategory> GetSuppressedCategories()
+    {
+        lock (_lock)
+        {
+            return [.. _suppressions.Select(item => new SuppressedCategory(item.Key.Item1, item.Key.Item2, item.Value))];
+        }
+    }
+
+    /// <summary>
     /// Gets the effective minimum log level for a category, considering hierarchical category matching.
     /// Matches the most specific category first (longest prefix), falls back to "Default".
     /// </summary>

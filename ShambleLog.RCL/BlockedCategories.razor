@@ -1,8 +1,9 @@
 @using Microsoft.EntityFrameworkCore
 @using Microsoft.Extensions.Logging
 @using ShambleLog.Core.Entities
+@using ShambleLog.Core.Logger
 @using ShambleLog.Core.Queries
-@inject SuppressedCategoryTracker SuppressedCategories
+@inject CategoryGate CategoryGate
 
 @{
     var blockedGroups = CategorySummaryProjection.Build(_rules,
@@ -116,7 +117,9 @@
     private async Task RefreshCore()
     {
         _rules = await CategoryLevelQuery.ExecuteAsync();
-        _suppressed = SuppressedCategories.Snapshot;
+        _suppressed = CategoryGate.GetSuppressedCategories()
+            .Select(item => (item.Category, item.SuppressedLevel, item.BlockedAt))
+            .ToArray();
     }
 
     private Task SetLevel(string category, LogLevel level) => Run(async () =>
