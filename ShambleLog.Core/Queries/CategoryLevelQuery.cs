@@ -44,6 +44,9 @@ public class CategoryLevelQuery(IServiceScopeFactory scopeFactory)
             context.LogCategoryLevels.Add(new CategoryLevel { Category = category, Level = value.Level, IsTemporary = value.IsTemporary });
         }
         await context.SaveChangesAsync(cancellationToken);
+
+        var cache = scope.ServiceProvider.GetService<ICategoryLevelCache>();
+        cache?.Invalidate();
     }
 
     public async Task SetCategoryLevelAsync(string category, LogLevel level, CancellationToken cancellationToken = default)
@@ -69,5 +72,8 @@ public class CategoryLevelQuery(IServiceScopeFactory scopeFactory)
             ?? throw new InvalidOperationException("The category level no longer exists. Refresh and try again.");
         context.LogCategoryLevels.Remove(rule);
         await context.SaveChangesAsync(cancellationToken);
+
+        var cache = scope.ServiceProvider.GetService<ICategoryLevelCache>();
+        cache?.Invalidate();
     }
 }

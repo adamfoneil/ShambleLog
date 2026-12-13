@@ -19,7 +19,7 @@ public class CategoryGate(IDbFactory dbFactory)
         using var db = _dbFactory.CreateDbContext();
 
         var entry = await db.LogCategoryLevels.SingleOrDefaultAsync(row => row.Category == category) ?? new() { Category = category };
-        
+
         entry.Level = level;
         db.LogCategoryLevels.Update(entry);
         await db.SaveChangesAsync();
@@ -59,14 +59,35 @@ public class CategoryGate(IDbFactory dbFactory)
         }
     }
 
-    internal bool IsSuppressed(string category, LogLevel logEntryLevel)
+    /// <summary>
+    /// Gets the effective minimum log level for a category, considering hierarchical category matching.
+    /// Matches the most specific category first (longest prefix), falls back to "Default".
+    /// </summary>
+    public LogLevel? GetEffectiveLevel(string category)
     {
         lock (_lock)
         {
-            if (_categoryLevels.TryGetValue(category, out var definedMinLevel)) return logEntryLevel < definedMinLevel;
-        }
+            if (_categoryLevels.TryGetValue(category, out var exactMatch))
+                return exactMatch;
 
-        return false;
+            var prefixMatches = _categoryLevels
+                .Where(kvp => !string.Equals(kvp.Key, "Default", StringComparison.OrdinalIgnoreCase)
+                    && category.StartsWith(kvp.Key, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(kvp => kvp.Key.Length)
+                .ThenBy(kvp => kvp.Key, StringComparer.Ordinal)
+                .FirstOrDefault();
+
+            if (!string.IsNullOrEmpty(prefixMatches.Key))
+                return prefixMatches.Value;
+
+            return _categoryLevels.TryGetValue("Default", out var defaultLevel) ? defaultLevel : null;
+        }
+    }
+
+    internal bool IsSuppressed(string category, LogLevel logEntryLevel)
+    {
+        var effectiveLevel = GetEffectiveLevel(category);
+        return effectiveLevel is not null && logEntryLevel < effectiveLevel;
     }
 
     internal void TrackSuppression(string category, LogLevel level)
@@ -77,3 +98,4 @@ public class CategoryGate(IDbFactory dbFactory)
         }
     }
 }
+

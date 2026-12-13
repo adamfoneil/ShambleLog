@@ -1,29 +1,14 @@
 using Microsoft.Extensions.Logging;
+using ShambleLog.Core.Logger;
 
 namespace ShambleLog.Core;
 
-public sealed class SuppressedCategoryTracker
+/// <summary>
+/// Wrapper around CategoryGate.SuppressionSnapshot for backward compatibility with tests
+/// </summary>
+public sealed class SuppressedCategoryTracker(CategoryGate categoryGate)
 {
-    private readonly Lock _lock = new();
-    private readonly Dictionary<(string Category, LogLevel SuppressedLevel), DateTime> _entries = [];
+    private readonly CategoryGate _categoryGate = categoryGate;
 
-    public (string Category, LogLevel SuppressedLevel, DateTime BlockedAt)[] Snapshot
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return [.. _entries.Select(kvp => (kvp.Key.Category, kvp.Key.SuppressedLevel, kvp.Value))];
-            }                
-        }
-    }
-
-    internal void Record(string category, LogLevel suppressedLevel)
-    {
-        lock (_lock)
-        {
-            var key = (category, suppressedLevel);
-            _entries[key] = DateTime.UtcNow;
-        }
-    }
+    public Dictionary<(string, LogLevel), DateTime> Snapshot => _categoryGate.SuppressionSnapshot;
 }

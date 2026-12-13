@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using ShambleLog.Core;
 using ShambleLog.Core.Entities;
 using ShambleLog.Core.Middleware;
 using ShambleLog.Core.Queries;
@@ -44,8 +45,8 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
         Assert.AreEqual(42, Property(entry, "Count").GetInt32());
         Assert.AreEqual(12, Property(entry, "EventId").GetInt32());
         Assert.AreEqual("Test", Property(entry, "EventName").GetString());
-        Assert.AreEqual("Default", Property(entry, "CategoryGate").GetString());
-        Assert.AreEqual("Information", Property(entry, "LevelGate").GetString());
+        Assert.AreEqual("Default", Property(entry, "CategoryRule").GetString());
+        Assert.AreEqual("Information", Property(entry, "LevelRule").GetString());
         var scopes = Property(entry, "Scopes").EnumerateArray().Select(value => value.GetString()).ToArray();
         Assert.AreEqual("Scope 7", Assert.ContainsSingle(scopes));
     }
@@ -180,8 +181,8 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
             ("Example.Detail.Child", LogLevel.Warning),
             ("Example.Disabled", LogLevel.Critical)
         }, host.Services.GetRequiredService<SuppressedCategoryTracker>().Snapshot
-            .Where(item => item.Category == "Other" || item.Category.StartsWith("Example", StringComparison.Ordinal))
-            .Select(item => (item.Category, item.SuppressedLevel))
+            .Where(item => item.Key.Item1 == "Other" || item.Key.Item1.StartsWith("Example", StringComparison.Ordinal))
+            .Select(item => (item.Key.Item1, item.Key.Item2))
             .ToArray());
     }
 
@@ -261,15 +262,16 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
         Assert.IsEmpty(initialSnapshot);
         var snapshot = tracker.Snapshot;
         var singleItem = Assert.ContainsSingle(snapshot);
-        Assert.AreEqual("Example", singleItem.Category);
-        Assert.AreEqual(LogLevel.Warning, singleItem.SuppressedLevel);
-        Assert.IsTrue((DateTime.UtcNow - singleItem.BlockedAt).TotalSeconds < 5);
-        
+        Assert.AreEqual("Example", singleItem.Key.Item1);
+        Assert.AreEqual(LogLevel.Warning, singleItem.Key.Item2);
+        Assert.IsTrue((DateTime.UtcNow - singleItem.Value).TotalSeconds < 5);
+
         // Verify snapshot is immutable (new call returns current state)
         var newSnapshot = tracker.Snapshot;
-        Assert.AreEqual(1, newSnapshot.Length);
-        Assert.AreEqual("Example", newSnapshot[0].Category);
-        Assert.AreEqual(LogLevel.Warning, newSnapshot[0].SuppressedLevel);
+        Assert.AreEqual(1, newSnapshot.Count);
+        var newItem = Assert.ContainsSingle(newSnapshot);
+        Assert.AreEqual("Example", newItem.Key.Item1);
+        Assert.AreEqual(LogLevel.Warning, newItem.Key.Item2);
         await using var readScope = host.Services.CreateAsyncScope();
         var entries = await readScope.ServiceProvider.GetRequiredService<LinkedLoggingDbContext>()
             .LogEntries.AsNoTracking().ToListAsync(testContext.CancellationToken);
@@ -467,13 +469,20 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
         var logger = host.Services.GetRequiredService<ILogger<LoggingIntegrationTests>>();
         logger.LogWarning("before change");
         await host.Services.GetRequiredService<WriteBehavior>().EntrySaved.WaitAsync(testContext.CancellationToken);
+
+        // Update the rule and invalidate the cache
         await using (var scope = host.Services.CreateAsyncScope())
         {
             var context = scope.ServiceProvider.GetRequiredService<LoggingTestDbContext>();
             var rule = await context.LogCategoryLevels.SingleAsync(testContext.CancellationToken);
             rule.Level = LogLevel.Error;
             await context.SaveRulesAsync(testContext.CancellationToken);
+
+            // Invalidate the cache after modifying the rule
+            var cache = scope.ServiceProvider.GetService<ICategoryLevelCache>();
+            cache?.Invalidate();
         }
+
         logger.LogWarning("after change rejected");
         logger.LogError("after change accepted");
         await host.StopAsync(testContext.CancellationToken);

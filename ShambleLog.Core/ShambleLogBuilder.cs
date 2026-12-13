@@ -17,7 +17,6 @@ public sealed class LogEntryContext(LogEntry entry, IServiceProvider services, C
     public LogEntry Entry { get; } = entry ?? throw new ArgumentNullException(nameof(entry));
     public IServiceProvider Services { get; } = services ?? throw new ArgumentNullException(nameof(services));
     public CancellationToken CancellationToken { get; } = cancellationToken;
-    internal bool IsPersisted { get; set; }
 }
 
 public sealed class ShambleLogBuilder
@@ -107,29 +106,3 @@ public sealed class ShambleLogBuilder
     }
 }
 
-internal sealed record LogEntryPipelineComponent(Func<LogEntryDelegate, LogEntryDelegate> Component);
-
-internal sealed class LogEntryPipeline(IEnumerable<LogEntryPipelineComponent> components)
-{
-    public LogEntryDelegate Invoke { get; } = ShambleLogBuilder.Build(components.Select(item => item.Component), SaveAsync);
-
-    private static readonly AsyncLocal<bool> _isInternalSave = new();
-
-    internal static bool IsInternalSave => _isInternalSave.Value;
-
-    private static async Task SaveAsync(LogEntryContext context)
-    {
-        var dbContext = context.Services.GetRequiredService<ILoggingDbContext>();
-        dbContext.LogEntries.Add(context.Entry);
-        _isInternalSave.Value = true;
-        try
-        {
-            await dbContext.SaveChangesAsync(context.CancellationToken);
-        }
-        finally
-        {
-            _isInternalSave.Value = false;
-        }
-        context.IsPersisted = true;
-    }
-}

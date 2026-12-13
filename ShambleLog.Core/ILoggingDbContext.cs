@@ -3,7 +3,7 @@ using ShambleLog.Core.Entities;
 
 namespace ShambleLog.Core;
 
-public interface ILoggingDbContext
+public interface ILoggingDbContext : IDisposable
 {
     DbSet<LogEntry> LogEntries { get; set; }
     DbSet<CategoryLevel> LogCategoryLevels { get; set; }
