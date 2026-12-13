@@ -2,11 +2,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ShambleLog.Core;
 using ShambleLog.Core.Entities;
+using ShambleLog.Core.Logger;
 
 namespace ShambleLog.RCL;
 
-public class CategoryRuleEditor(IServiceScopeFactory scopeFactory)
+public class CategoryRuleEditor(IServiceScopeFactory scopeFactory, CategoryGate categoryGate)
 {
+    private readonly CategoryGate _categoryGate = categoryGate;
+
     public async Task SaveAsync(CategoryLevel value, string? originalCategory = null, CancellationToken cancellationToken = default)
     {
         var category = value.Category?.Trim();
@@ -38,7 +41,7 @@ public class CategoryRuleEditor(IServiceScopeFactory scopeFactory)
             context.LogCategoryLevels.Add(new CategoryLevel { Category = category, Level = value.Level, IsTemporary = value.IsTemporary, RetentionDays = value.RetentionDays });
         }
         await context.SaveChangesAsync(cancellationToken);
-        InvalidateCache(scope.ServiceProvider);
+        await _categoryGate.LoadCategoriesAsync(context);
     }
 
     public async Task SetRetentionDaysAsync(string category, int? retentionDays, CancellationToken cancellationToken = default)
@@ -51,26 +54,11 @@ public class CategoryRuleEditor(IServiceScopeFactory scopeFactory)
             ?? throw new InvalidOperationException("The category level no longer exists. Refresh and try again.");
         rule.RetentionDays = retentionDays;
         await context.SaveChangesAsync(cancellationToken);
-        InvalidateCache(scope.ServiceProvider);
     }
 
     private static void ValidateRetention(int? retentionDays)
     {
         if (retentionDays < 0)
             throw new InvalidOperationException("Retention days cannot be negative.");
-    }
-
-    private static void InvalidateCache(IServiceProvider serviceProvider)
-    {
-        try
-        {
-            var cacheType = typeof(ICategoryLevelCache);
-            var cache = serviceProvider.GetService(cacheType) as ICategoryLevelCache;
-            cache?.Invalidate();
-        }
-        catch
-        {
-            // Silently ignore if cache is not available
-        }
     }
 }

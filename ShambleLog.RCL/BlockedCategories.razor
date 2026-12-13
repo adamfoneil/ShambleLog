@@ -3,7 +3,6 @@
 @using ShambleLog.Core.Entities
 @using ShambleLog.Core.Logger
 @using ShambleLog.Core.Queries
-@inject CategoryGate CategoryGate
 
 @{
     var blockedGroups = CategorySummaryProjection.Build(_rules,
@@ -80,7 +79,7 @@
 }
 
 @code {
-    [Parameter, EditorRequired] public CategoryLevelQuery CategoryLevelQuery { get; set; } = default!;
+    [Parameter, EditorRequired] public CategoryGate CategoryGate { get; set; } = default!;
     [Parameter] public EventCallback RulesChanged { get; set; }
     [Parameter] public int RulesVersion { get; set; }
 
@@ -116,7 +115,7 @@
 
     private async Task RefreshCore()
     {
-        _rules = await CategoryLevelQuery.ExecuteAsync();
+        _rules = await CategoryGate.ExecuteAsync();
         _suppressed = CategoryGate.GetSuppressedCategories()
             .Select(item => (item.Category, item.SuppressedLevel, item.BlockedAt))
             .ToArray();
@@ -124,7 +123,7 @@
 
     private Task SetLevel(string category, LogLevel level) => Run(async () =>
     {
-        await CategoryLevelQuery.SetCategoryLevelAsync(category, level);
+        await CategoryGate.SetCategoryLevelAsync(category, level);
         await RulesChanged.InvokeAsync();
         await RefreshCore();
     });

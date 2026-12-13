@@ -3,6 +3,7 @@
 @using ShambleLog.Core
 @using ShambleLog.Core.Entities
 @using ShambleLog.Core.Queries
+@using ShambleLog.Core.Logger
 @inject ContextMenuService ContextMenuService
 @inject CategoryRuleEditor CategoryRuleEditor
 
@@ -131,7 +132,7 @@
 </div>
 
 @code {
-    [Parameter, EditorRequired] public CategoryLevelQuery CategoryLevelQuery { get; set; } = default!;
+    [Parameter, EditorRequired] public CategoryGate CategoryGate { get; set; } = default!;
     [Parameter, EditorRequired] public ScopedQueryRunner Queries { get; set; } = default!;
     [Parameter] public EventCallback<string> CategorySelected { get; set; }
     [Parameter] public EventCallback<(string Category, LogLevel Level)> CategoryLevelSelected { get; set; }
@@ -181,7 +182,7 @@
     {
         var date = Date;
         var timeExpression = TimeExpression;
-        var rules = await CategoryLevelQuery.ExecuteAsync();
+        var rules = await CategoryGate.ExecuteAsync();
         var summaries = await Queries.ExecuteAsync<CategorySummaryQuery, CategorySummaryQuery.Result[]>(query => query.ExecuteAsync(date, timeExpression));
         if (date == Date && timeExpression == TimeExpression)
         {
@@ -218,7 +219,7 @@
 
     private Task Delete(CategoryLevel rule) => Run(async () =>
     {
-        await CategoryLevelQuery.DeleteAsync(rule.Category);
+        await CategoryGate.DeleteAsync(rule.Category);
         Cancel();
         await RulesChanged.InvokeAsync();
         await RefreshCore();
@@ -233,7 +234,7 @@
 
     private Task SetLevel(string category, LogLevel level) => Run(async () =>
     {
-        await CategoryLevelQuery.SetCategoryLevelAsync(category, level);
+        await CategoryGate.SetCategoryLevelAsync(category, level);
         await RulesChanged.InvokeAsync();
         await RefreshCore();
     });

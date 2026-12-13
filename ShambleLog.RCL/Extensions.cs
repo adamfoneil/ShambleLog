@@ -10,7 +10,6 @@ public static class Extensions
     {
         services.AddTransient<LogQuery, TLogQuery>();
         services.AddTransient<CategorySummaryQuery>();
-        services.AddTransient<CategoryLevelQuery>();
         services.AddTransient<CategoryRuleEditor>();
         services.AddTransient<ScopedQueryRunner>();
         services.AddTransient<EFCoreMetricsQuery>();

@@ -1,6 +1,7 @@
 
 @using ShambleLog.Core.Entities
 @using ShambleLog.Core.Queries
+@using ShambleLog.Core.Logger
 @using ShambleLog.RCL.Widgets
 @using Microsoft.Extensions.DependencyInjection
 @implements IDisposable
@@ -14,10 +15,10 @@
                         <SavedSearches Version="_savedSearchesVersion" PageSize="PageSize" SearchSelected="SelectSavedSearch" />
                     </RadzenAccordionItem>
                     <RadzenAccordionItem Text="Categories">
-                        <Categories CategoryLevelQuery="CategoryLevelQuery" Queries="Queries" Date="_criteria.Date" TimeExpression="@_criteria.TimeExpression" CategorySelected="SelectCategory" CategoryLevelSelected="SelectCategoryLevel" RulesVersion="_categoriesRulesVersion" RulesChanged="CategoriesRulesChanged" />
+                        <Categories CategoryGate="CategoryGate" Queries="Queries" Date="_criteria.Date" TimeExpression="@_criteria.TimeExpression" CategorySelected="SelectCategory" CategoryLevelSelected="SelectCategoryLevel" RulesVersion="_categoriesRulesVersion" RulesChanged="CategoriesRulesChanged" />
                     </RadzenAccordionItem>
                     <RadzenAccordionItem Text="Blocked Categories">
-                        <BlockedCategories CategoryLevelQuery="CategoryLevelQuery" RulesVersion="_blockedRulesVersion" RulesChanged="BlockedRulesChanged" />
+                        <BlockedCategories CategoryGate="CategoryGate" RulesVersion="_blockedRulesVersion" RulesChanged="BlockedRulesChanged" />
                     </RadzenAccordionItem>
                     <RadzenAccordionItem Text="EF Core" Visible="EFCoreEnabled">
                         @if (EFCoreEnabled)
@@ -71,7 +72,7 @@
     private CancellationTokenSource? _refreshCancellation;
 
     [Parameter, EditorRequired] public ScopedQueryRunner Queries { get; set; } = default!;
-    [Parameter, EditorRequired] public CategoryLevelQuery CategoryLevelQuery { get; set; } = default!;
+    [Parameter, EditorRequired] public CategoryGate CategoryGate { get; set; } = default!;
     [Parameter] public bool EFCoreEnabled { get; set; }
 
     [Inject] private IServiceScopeFactory ScopeFactory { get; set; } = default!;
