@@ -1,14 +1,16 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using ShambleLog.Core.Entities;
 using System.Globalization;
 
 namespace ShambleLog.Core;
 
-public sealed class ShambleLogLoggerProvider(LogEntryQueue queue, IEnumerable<IdentityUserEnricher> identityEnrichers) : ILoggerProvider, ISupportExternalScope
+public sealed class ShambleLogLoggerProvider(LogEntryQueue queue, IEnumerable<IdentityUserEnricher> identityEnrichers, IOptions<LoggerFilterOptions>? filterOptions = null) : ILoggerProvider, ISupportExternalScope
 {
     private readonly LogEntryQueue _queue = queue;
     private readonly IdentityUserEnricher? _identityEnricher = identityEnrichers.FirstOrDefault();
     private IExternalScopeProvider _scopeProvider = new LoggerExternalScopeProvider();
+    private readonly LogLevel _minimumLevel = GetGlobalMinimumLevel(filterOptions?.Value);
 
     public ILogger CreateLogger(string categoryName) => new ShambleLogLogger(categoryName, _queue, () => _scopeProvider, _identityEnricher);
 
@@ -16,16 +18,35 @@ public sealed class ShambleLogLoggerProvider(LogEntryQueue queue, IEnumerable<Id
 
     public void Dispose() { }
 
+    private static LogLevel GetGlobalMinimumLevel(LoggerFilterOptions? options)
+    {
+        if (options is null)
+            return LogLevel.Information;
+        var rule = options.Rules.FirstOrDefault(r => r.ProviderName is null && r.CategoryName is null);
+        return rule?.LogLevel ?? LogLevel.Information;
+    }
+
+    private static bool IsShambleLogInternalCategory(string categoryName) =>
+        categoryName.StartsWith("ShambleLog.Core", StringComparison.OrdinalIgnoreCase);
+
     private sealed class ShambleLogLogger(string categoryName, LogEntryQueue queue, Func<IExternalScopeProvider> scopeProvider, IdentityUserEnricher? identityEnricher) : ILogger
     {
+        private bool _hasLoggedLevelInfo;
+
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => scopeProvider().Push(state);
 
-        public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None && !queue.SuppressLogging;
+        public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None && (!queue.SuppressLogging || !IsShambleLogInternalCategory(categoryName));
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
             if (!IsEnabled(logLevel))
                 return;
+
+            if (!_hasLoggedLevelInfo && IsShambleLogInternalCategory(categoryName) && logLevel >= LogLevel.Debug)
+            {
+                _hasLoggedLevelInfo = true;
+                this.LogDebug("ShambleLogLogger created for category {Category}. Note: IsEnabled always returns true at log creation time; actual level filtering happens at persistence via CategoryLevelGate.", categoryName);
+            }
 
             ArgumentNullException.ThrowIfNull(formatter);
 

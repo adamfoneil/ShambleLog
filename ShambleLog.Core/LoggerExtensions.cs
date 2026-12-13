@@ -6,7 +6,8 @@ namespace ShambleLog.Core;
 public static class LoggerExtensions
 {
     public static void ChangeTracker<T>(this ILogger<T> logger, DbContext dbContext)
-    {
+    {        
+        if (LogEntryPipeline.IsInternalSave) return;
         if (!dbContext.ChangeTracker.HasChanges()) return;
 
         if (logger.IsEnabled(LogLevel.Debug))

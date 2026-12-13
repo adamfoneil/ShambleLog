@@ -113,11 +113,23 @@ internal sealed class LogEntryPipeline(IEnumerable<LogEntryPipelineComponent> co
 {
     public LogEntryDelegate Invoke { get; } = ShambleLogBuilder.Build(components.Select(item => item.Component), SaveAsync);
 
+    private static readonly AsyncLocal<bool> _isInternalSave = new();
+
+    internal static bool IsInternalSave => _isInternalSave.Value;
+
     private static async Task SaveAsync(LogEntryContext context)
     {
         var dbContext = context.Services.GetRequiredService<ILoggingDbContext>();
         dbContext.LogEntries.Add(context.Entry);
-        await dbContext.SaveChangesAsync(context.CancellationToken);
+        _isInternalSave.Value = true;
+        try
+        {
+            await dbContext.SaveChangesAsync(context.CancellationToken);
+        }
+        finally
+        {
+            _isInternalSave.Value = false;
+        }
         context.IsPersisted = true;
     }
 }

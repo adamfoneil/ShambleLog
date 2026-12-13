@@ -30,6 +30,9 @@ internal sealed class CategoryLevelInitializer(
             configured.Add(new CategoryLevel { Category = child.Key, Level = level });
         }
 
+        logger.LogInformation("CategoryLevelInitializer: Loaded {Count} configured levels from appsettings. Configured: {Configured}",
+            configured.Count, string.Join("; ", configured.Select(c => $"{c.Category}={c.Level}")));
+
         var conflicts = new List<(string Category, LogLevel Configured, LogLevel Existing)>();
         queue.SuppressLogging = true;
         try
@@ -37,6 +40,9 @@ internal sealed class CategoryLevelInitializer(
             await using var scope = scopeFactory.CreateAsyncScope();
             var context = scope.ServiceProvider.GetRequiredService<ILoggingDbContext>();
             var existing = await context.LogCategoryLevels.AsNoTracking().TagAsShambleLogInternal().ToListAsync(cancellationToken);
+            logger.LogDebug("CategoryLevelInitializer: Found {Count} existing levels in database. Existing: {Existing}",
+                existing.Count, string.Join("; ", existing.Select(e => $"{e.Category}={e.Level}")));
+
             if (!configured.Any(rule => string.Equals(rule.Category, "Default", StringComparison.OrdinalIgnoreCase))
                 && !existing.Any(rule => string.Equals(rule.Category, "Default", StringComparison.OrdinalIgnoreCase)))
                 configured.Add(new CategoryLevel { Category = "Default", Level = LogLevel.Information });

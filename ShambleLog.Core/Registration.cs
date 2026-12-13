@@ -3,7 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using ShambleLog.Core.Queries;
 
 namespace ShambleLog.Core;
 
@@ -28,13 +27,15 @@ internal static class Registration
         builder.Services.TryAddSingleton<LogEntryWriter>();
         builder.Services.AddHostedService(services => services.GetRequiredService<LogEntryWriter>());        
 
+        var shambleBuilder = new ShambleLogBuilder(builder.Services);
+
         if (configure is not null)
         {
-            var shambleBuilder = new ShambleLogBuilder(builder.Services);
             configure(shambleBuilder);
-            foreach (var component in shambleBuilder.Components)
-                builder.Services.AddSingleton(new LogEntryPipelineComponent(component));
         }
+
+        foreach (var component in shambleBuilder.Components)
+            builder.Services.AddSingleton(new LogEntryPipelineComponent(component));
 
         return builder;
     }
