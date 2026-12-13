@@ -1,8 +1,10 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 
 namespace ShambleLog.Core.Entities;
 
+[DebuggerDisplay("{Category} - {Level}")]
 public class CategoryLevel
 {
     /// <summary>
