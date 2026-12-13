@@ -19,12 +19,12 @@ public class QueueConsumer(LogEntryQueue queue, IDbFactory db, IServiceProvider 
         {
             if (_pipeline == null)
             {
-                LogEntryDelegate terminal = async context =>
+                static async Task terminal(LogEntryContext context)
                 {
                     var dbContext = context.Services.GetRequiredService<ILoggingDbContext>();
                     dbContext.LogEntries.Add(context.Entry);
                     await dbContext.SaveChangesAsync(context.CancellationToken);
-                };
+                }
                 var components = _serviceProvider.GetServices<LogEntryPipelineComponent>();
                 _pipeline = ShambleLogBuilder.Build(components.Select(c => c.Component), terminal);
             }
