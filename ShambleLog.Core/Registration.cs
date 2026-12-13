@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -15,6 +16,14 @@ internal static class Registration
         where TContext : DbContext, ILoggingDbContext        
     {
         ArgumentNullException.ThrowIfNull(builder);
+
+        ValidateLoggingConfiguration(builder.Services);
+
+        // ShambleLog's FilterMiddleware handles category-level filtering.
+        // We need to allow all levels through to ShambleLog's provider, so it can make filtering decisions
+        // based on the category levels configured in the database, not the appsettings.json levels.
+        // Use a filter that accepts everything - ShambleLog will do its own filtering via CategoryLevelFilterMiddleware
+        builder.AddFilter((category, level) => level != LogLevel.None);
 
         builder.Services.TryAddScoped<ILoggingDbContext>(services => services.GetRequiredService<TContext>());
         builder.Services.TryAddSingleton<IDbFactory>(services => new DbContextFactory<TContext>(services.GetRequiredService<IServiceProvider>()));
@@ -43,5 +52,26 @@ internal static class Registration
 
         return builder;
     }
+
+    private static void ValidateLoggingConfiguration(IServiceCollection services)
+    {
+        // Get the configuration to check for conflicting log levels
+        var configuration = services.BuildServiceProvider().GetRequiredService<IConfiguration>();
+        var loggingSection = configuration.GetSection("Logging:LogLevel");
+
+        if (loggingSection.Exists())
+        {
+            var defaultLevel = loggingSection.GetValue<string>("Default");
+            if (!string.IsNullOrEmpty(defaultLevel))
+            {
+                throw new InvalidOperationException(
+                    $"ShambleLog does not support 'Logging:LogLevel:Default' in appsettings.json. " +
+                    $"Remove the Default logging level from your configuration and use ShambleLog's Categories " +
+                    $"to manage log levels. ShambleLog will automatically create a 'Default' category " +
+                    $"if one doesn't exist. Current value: '{defaultLevel}'");
+            }
+        }
+    }
 }
+
 

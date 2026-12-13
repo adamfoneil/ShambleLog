@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ShambleLog.Core.Entities;
+using ShambleLog.Core.Logger;
 using ShambleLog.Core.Middleware;
 using ShambleLog.Core.Queries;
 using ShambleLog.RCL;
@@ -16,19 +17,19 @@ public sealed class CategoryManagementTests
     public async Task CategoryLevels_CreateEditRenameDeleteAndValidate()
     {
         await using var services = CreateServices();
-        var query = new CategoryLevelQuery(services.GetRequiredService<IServiceScopeFactory>());
-        await query.SaveAsync(new CategoryLevel { Category = "Default", Level = LogLevel.Information });
-        await query.SaveAsync(new CategoryLevel { Category = "Inventory", Level = LogLevel.Warning });
-        await query.SaveAsync(new CategoryLevel { Category = "Inventory.Queries", Level = LogLevel.Debug, IsTemporary = true });
-        await query.SaveAsync(new CategoryLevel { Category = "Inventory.Queries", Level = LogLevel.Information, IsTemporary = true }, "Inventory.Queries");
-        Assert.IsTrue((await query.ExecuteAsync()).Single(item => item.Category == "Inventory.Queries").IsTemporary);
-        await query.SaveAsync(new CategoryLevel { Category = "Inventory.Processes", Level = LogLevel.Error }, "Inventory");
-        Assert.IsFalse((await query.ExecuteAsync()).Any(item => item.Category == "Inventory"));
+        var gate = services.GetRequiredService<CategoryGate>();
+        await gate.SaveAsync(new CategoryLevel { Category = "Default", Level = LogLevel.Information });
+        await gate.SaveAsync(new CategoryLevel { Category = "Inventory", Level = LogLevel.Warning });
+        await gate.SaveAsync(new CategoryLevel { Category = "Inventory.Queries", Level = LogLevel.Debug, IsTemporary = true });
+        await gate.SaveAsync(new CategoryLevel { Category = "Inventory.Queries", Level = LogLevel.Information, IsTemporary = true }, "Inventory.Queries");
+        Assert.IsTrue((await gate.ExecuteAsync()).Single(item => item.Category == "Inventory.Queries").IsTemporary);
+        await gate.SaveAsync(new CategoryLevel { Category = "Inventory.Processes", Level = LogLevel.Error }, "Inventory");
+        Assert.IsFalse((await gate.ExecuteAsync()).Any(item => item.Category == "Inventory"));
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            query.SaveAsync(new CategoryLevel { Category = "inventory.queries", Level = LogLevel.Warning }));
-        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => query.DeleteAsync("Default"));
-        await query.DeleteAsync("Inventory.Queries");
-        CollectionAssert.AreEquivalent(new[] { "Default", "Inventory.Processes" }, (await query.ExecuteAsync()).Select(item => item.Category).ToArray());
+            gate.SaveAsync(new CategoryLevel { Category = "inventory.queries", Level = LogLevel.Warning }));
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => gate.DeleteAsync("Default"));
+        await gate.DeleteAsync("Inventory.Queries");
+        CollectionAssert.AreEquivalent(new[] { "Default", "Inventory.Processes" }, (await gate.ExecuteAsync()).Select(item => item.Category).ToArray());
     }
 
     [TestMethod]
@@ -94,15 +95,15 @@ public sealed class CategoryManagementTests
     public async Task LiveCategoryLevel_CreatesTemporaryRuleAndPreservesExistingRules()
     {
         await using var services = CreateServices();
-        var query = new CategoryLevelQuery(services.GetRequiredService<IServiceScopeFactory>());
-        await query.SaveAsync(new CategoryLevel { Category = "Inventory", Level = LogLevel.Warning });
-        await query.SetCategoryLevelAsync("Inventory.Queries", LogLevel.Debug);
-        var rules = await query.ExecuteAsync();
+        var gate = services.GetRequiredService<CategoryGate>();
+        await gate.SaveAsync(new CategoryLevel { Category = "Inventory", Level = LogLevel.Warning });
+        await gate.SetCategoryLevelAsync("Inventory.Queries", LogLevel.Debug);
+        var rules = await gate.ExecuteAsync();
         Assert.AreEqual(LogLevel.Warning, rules.Single(item => item.Category == "Inventory").Level);
         Assert.IsTrue(rules.Single(item => item.Category == "Inventory.Queries").IsTemporary);
-        await query.SetCategoryLevelAsync("inventory.queries", LogLevel.Information);
-        await query.SetCategoryLevelAsync("inventory", LogLevel.Error);
-        rules = await query.ExecuteAsync();
+        await gate.SetCategoryLevelAsync("inventory.queries", LogLevel.Information);
+        await gate.SetCategoryLevelAsync("inventory", LogLevel.Error);
+        rules = await gate.ExecuteAsync();
         Assert.AreEqual(LogLevel.Information, rules.Single(item => item.Category == "Inventory.Queries").Level);
         Assert.IsTrue(rules.Single(item => item.Category == "Inventory.Queries").IsTemporary);
         Assert.AreEqual(LogLevel.Error, rules.Single(item => item.Category == "Inventory").Level);
@@ -116,17 +117,17 @@ public sealed class CategoryManagementTests
     public async Task CategoryLevels_UpdatesPersistWithConfiguredTrackingBehavior(QueryTrackingBehavior trackingBehavior)
     {
         await using var services = CreateServices(trackingBehavior);
-        var query = new CategoryLevelQuery(services.GetRequiredService<IServiceScopeFactory>());
-        await query.SaveAsync(new CategoryLevel { Category = "Default", Level = LogLevel.Information });
-        await query.SaveAsync(new CategoryLevel { Category = "Inventory", Level = LogLevel.Warning });
+        var gate = services.GetRequiredService<CategoryGate>();
+        await gate.SaveAsync(new CategoryLevel { Category = "Default", Level = LogLevel.Information });
+        await gate.SaveAsync(new CategoryLevel { Category = "Inventory", Level = LogLevel.Warning });
 
-        await query.SaveAsync(new CategoryLevel { Category = "Default", Level = LogLevel.Error, IsTemporary = true }, "Default");
-        var updated = (await query.ExecuteAsync()).Single(item => item.Category == "Default");
+        await gate.SaveAsync(new CategoryLevel { Category = "Default", Level = LogLevel.Error, IsTemporary = true }, "Default");
+        var updated = (await gate.ExecuteAsync()).Single(item => item.Category == "Default");
         Assert.AreEqual(LogLevel.Error, updated.Level);
         Assert.IsTrue(updated.IsTemporary);
 
-        await query.SetCategoryLevelAsync("inventory", LogLevel.Debug);
-        updated = (await query.ExecuteAsync()).Single(item => item.Category == "Inventory");
+        await gate.SetCategoryLevelAsync("inventory", LogLevel.Debug);
+        updated = (await gate.ExecuteAsync()).Single(item => item.Category == "Inventory");
         Assert.AreEqual(LogLevel.Debug, updated.Level);
         Assert.IsFalse(updated.IsTemporary);
     }
@@ -139,28 +140,28 @@ public sealed class CategoryManagementTests
     {
         await using var services = CreateServices(trackingBehavior);
         var scopeFactory = services.GetRequiredService<IServiceScopeFactory>();
-        var editor = new CategoryRuleEditor(scopeFactory);
-        var query = new CategoryLevelQuery(scopeFactory);
+        var gate = services.GetRequiredService<CategoryGate>();
+        var editor = new CategoryRuleEditor(scopeFactory, gate);
 
         await editor.SaveAsync(new CategoryLevel { Category = "Inventory", Level = LogLevel.Warning, RetentionDays = 30 });
-        Assert.AreEqual(30, (await query.ExecuteAsync()).Single().RetentionDays);
+        Assert.AreEqual(30, (await gate.ExecuteAsync()).Single().RetentionDays);
         await editor.SetRetentionDaysAsync("Inventory", 0);
-        Assert.AreEqual(0, (await query.ExecuteAsync()).Single().RetentionDays);
-        await query.SetCategoryLevelAsync("inventory", LogLevel.Debug);
-        var rule = (await query.ExecuteAsync()).Single();
+        Assert.AreEqual(0, (await gate.ExecuteAsync()).Single().RetentionDays);
+        await gate.SetCategoryLevelAsync("inventory", LogLevel.Debug);
+        var rule = (await gate.ExecuteAsync()).Single();
         Assert.AreEqual(0, rule.RetentionDays);
         Assert.AreEqual(LogLevel.Debug, rule.Level);
 
         rule.Category = "Inventory.Renamed";
         await editor.SaveAsync(rule, "Inventory");
-        rule = (await query.ExecuteAsync()).Single();
+        rule = (await gate.ExecuteAsync()).Single();
         Assert.AreEqual("Inventory.Renamed", rule.Category);
         Assert.AreEqual(0, rule.RetentionDays);
         await editor.SetRetentionDaysAsync(rule.Category, null);
-        Assert.IsNull((await query.ExecuteAsync()).Single().RetentionDays);
+        Assert.IsNull((await gate.ExecuteAsync()).Single().RetentionDays);
         rule.RetentionDays = 7;
         await editor.SaveAsync(rule, rule.Category);
-        Assert.AreEqual(7, (await query.ExecuteAsync()).Single().RetentionDays);
+        Assert.AreEqual(7, (await gate.ExecuteAsync()).Single().RetentionDays);
     }
 
     [TestMethod]
@@ -168,8 +169,8 @@ public sealed class CategoryManagementTests
     {
         await using var services = CreateServices();
         var scopeFactory = services.GetRequiredService<IServiceScopeFactory>();
-        var editor = new CategoryRuleEditor(scopeFactory);
-        var query = new CategoryLevelQuery(scopeFactory);
+        var gate = services.GetRequiredService<CategoryGate>();
+        var editor = new CategoryRuleEditor(scopeFactory, gate);
         await editor.SaveAsync(new CategoryLevel { Category = "Default", Level = LogLevel.Information, RetentionDays = 3 });
         await editor.SaveAsync(new CategoryLevel { Category = "Inventory", Level = LogLevel.Warning, RetentionDays = 5 });
 
@@ -178,7 +179,7 @@ public sealed class CategoryManagementTests
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => editor.SaveAsync(new CategoryLevel { Category = "Inventory", Level = LogLevel.Warning, RetentionDays = -1 }, "Inventory"));
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => editor.SaveAsync(new CategoryLevel { Category = "inventory", Level = LogLevel.Warning }));
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => editor.SaveAsync(new CategoryLevel { Category = "Other", Level = LogLevel.Warning }, "Default"));
-        var rules = await query.ExecuteAsync();
+        var rules = await gate.ExecuteAsync();
         Assert.AreEqual(2, rules.Length);
         Assert.AreEqual(3, rules.Single(item => item.Category == "Default").RetentionDays);
         Assert.AreEqual(5, rules.Single(item => item.Category == "Inventory").RetentionDays);
@@ -190,6 +191,8 @@ public sealed class CategoryManagementTests
         var databaseName = Guid.NewGuid().ToString();
         services.AddDbContext<TestDbContext>(options => options.UseInMemoryDatabase(databaseName).UseQueryTrackingBehavior(trackingBehavior));
         services.AddScoped<ILoggingDbContext>(provider => provider.GetRequiredService<TestDbContext>());
+        services.AddSingleton<IDbFactory>(provider => new DbContextFactory<TestDbContext>(provider));
+        services.AddSingleton<CategoryGate>();
         return services.BuildServiceProvider();
     }
 

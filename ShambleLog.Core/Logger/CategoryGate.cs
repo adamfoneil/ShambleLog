@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using ShambleLog.Core.Entities;
 
 namespace ShambleLog.Core.Logger;
 
@@ -14,6 +15,45 @@ public class CategoryGate(IDbFactory dbFactory)
 
     private readonly IDbFactory _dbFactory = dbFactory;
 
+    public async Task<CategoryLevel[]> ExecuteAsync(CancellationToken cancellationToken = default)
+    {
+        using var db = _dbFactory.CreateDbContext();
+        return await db.LogCategoryLevels.AsNoTracking().OrderBy(item => item.Category)
+            .TagAsShambleLogInternal().ToArrayAsync(cancellationToken);
+    }
+
+    public async Task SaveAsync(CategoryLevel value, string? originalCategory = null, CancellationToken cancellationToken = default)
+    {
+        var category = value.Category?.Trim();
+        if (string.IsNullOrEmpty(category) || !Enum.IsDefined(value.Level))
+            throw new InvalidOperationException("Enter a category and a valid log level.");
+
+        using var db = _dbFactory.CreateDbContext();
+        var rules = await db.LogCategoryLevels.AsTracking().TagAsShambleLogInternal().ToListAsync(cancellationToken);
+        var original = originalCategory is null ? null : rules.SingleOrDefault(item => item.Category == originalCategory)
+            ?? throw new InvalidOperationException("The category level no longer exists. Refresh and try again.");
+        if (original is not null && string.Equals(original.Category, "Default", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(original.Category, category, StringComparison.Ordinal))
+            throw new InvalidOperationException("The Default category cannot be renamed.");
+        if (rules.Any(item => item != original && string.Equals(item.Category, category, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("A category level with this name already exists.");
+
+        if (original is not null && original.Category == category)
+        {
+            original.Level = value.Level;
+            original.IsTemporary = value.IsTemporary;
+            original.RetentionDays = value.RetentionDays;
+        }
+        else
+        {
+            if (original is not null)
+                db.LogCategoryLevels.Remove(original);
+            db.LogCategoryLevels.Add(new CategoryLevel { Category = category, Level = value.Level, IsTemporary = value.IsTemporary, RetentionDays = value.RetentionDays });
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        await LoadCategoriesAsync(db);
+    }
+
     public async Task SetAsync(string category, LogLevel level)
     {
         using var db = _dbFactory.CreateDbContext();
@@ -26,6 +66,39 @@ public class CategoryGate(IDbFactory dbFactory)
 
         // todo: broadcast level change event (so scaled out app instances know to reload categories from database)
 
+        await LoadCategoriesAsync(db);
+    }
+
+    public async Task SetCategoryLevelAsync(string category, LogLevel level, CancellationToken cancellationToken = default)
+    {
+        using var db = _dbFactory.CreateDbContext();
+        var rules = await db.LogCategoryLevels.AsTracking().TagAsShambleLogInternal().ToListAsync(cancellationToken);
+        var existing = rules.FirstOrDefault(item => string.Equals(item.Category, category, StringComparison.OrdinalIgnoreCase));
+
+        if (existing is not null)
+        {
+            existing.Level = level;
+        }
+        else
+        {
+            db.LogCategoryLevels.Add(new CategoryLevel { Category = category, Level = level, IsTemporary = true });
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await LoadCategoriesAsync(db);
+    }
+
+    public async Task DeleteAsync(string category, CancellationToken cancellationToken = default)
+    {
+        if (string.Equals(category, "Default", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("The Default category cannot be deleted.");
+
+        using var db = _dbFactory.CreateDbContext();
+        var rule = await db.LogCategoryLevels.TagAsShambleLogInternal()
+            .SingleOrDefaultAsync(item => item.Category == category, cancellationToken)
+            ?? throw new InvalidOperationException("The category level no longer exists. Refresh and try again.");
+        db.LogCategoryLevels.Remove(rule);
+        await db.SaveChangesAsync(cancellationToken);
         await LoadCategoriesAsync(db);
     }
 
@@ -95,6 +168,14 @@ public class CategoryGate(IDbFactory dbFactory)
         }
     }
 
+    internal Dictionary<string, LogLevel> GetCategoryLevelsSnapshot()
+    {
+        lock (_lock)
+        {
+            return new Dictionary<string, LogLevel>(_categoryLevels, StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
     internal bool IsSuppressed(string category, LogLevel logEntryLevel)
     {
         var effectiveLevel = GetEffectiveLevel(category);
@@ -109,4 +190,5 @@ public class CategoryGate(IDbFactory dbFactory)
         }
     }
 }
+
 
