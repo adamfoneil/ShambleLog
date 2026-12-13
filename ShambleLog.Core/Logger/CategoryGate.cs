@@ -1,0 +1,79 @@
+﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace ShambleLog.Core.Logger;
+
+/// <summary>
+/// in-memory log category level filter, initialized from the database
+/// </summary>
+public class CategoryGate(IDbFactory dbFactory)
+{
+    private Dictionary<string, LogLevel> _categoryLevels = [];
+    private readonly Dictionary<(string, LogLevel), DateTime> _suppressions = [];
+    private readonly Lock _lock = new();
+
+    private readonly IDbFactory _dbFactory = dbFactory;
+
+    public async Task SetAsync(string category, LogLevel level)
+    {
+        using var db = _dbFactory.CreateDbContext();
+
+        var entry = await db.LogCategoryLevels.SingleOrDefaultAsync(row => row.Category == category) ?? new() { Category = category };
+        
+        entry.Level = level;
+        db.LogCategoryLevels.Update(entry);
+        await db.SaveChangesAsync();
+
+        // todo: broadcast level change event (so scaled out app instances know to reload categories from database)
+
+        await LoadCategoriesAsync(db);
+    }
+
+    /// <summary>
+    /// called at startup
+    /// </summary>    
+    public async Task InitializeAsync()
+    {
+        using var db = _dbFactory.CreateDbContext();
+        await LoadCategoriesAsync(db);
+    }
+
+    public async Task LoadCategoriesAsync(ILoggingDbContext db)
+    {        
+        var newLevels = await db.LogCategoryLevels.ToDictionaryAsync(row => row.Category, row => row.Level, StringComparer.OrdinalIgnoreCase);
+
+        lock (_lock)
+        {
+            _categoryLevels = newLevels;
+        }
+    }
+
+    public Dictionary<(string, LogLevel), DateTime> SuppressionSnapshot
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [with(_suppressions)];
+            }
+        }
+    }
+
+    internal bool IsSuppressed(string category, LogLevel logEntryLevel)
+    {
+        lock (_lock)
+        {
+            if (_categoryLevels.TryGetValue(category, out var definedMinLevel)) return logEntryLevel < definedMinLevel;
+        }
+
+        return false;
+    }
+
+    internal void TrackSuppression(string category, LogLevel level)
+    {
+        lock (_lock)
+        {
+            _suppressions[(category, level)] = DateTime.UtcNow;
+        }
+    }
+}

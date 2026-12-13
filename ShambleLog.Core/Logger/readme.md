@@ -1,0 +1,1 @@
+This folder is for the low-level logger provider and log writer background services.
