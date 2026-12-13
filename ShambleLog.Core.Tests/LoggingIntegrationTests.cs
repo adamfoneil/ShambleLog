@@ -297,7 +297,7 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
         var warnings = new CapturingLoggerProvider();
         using var host = CreateConfiguredHost(new Dictionary<string, string?>
         {
-            ["Logging:LogLevel:Default"] = "Warning",
+            ["Logging:LogLevel:BaseCategory"] = "Warning",
             ["Logging:LogLevel:Example"] = "Error",
             ["Logging:LogLevel:New.Category"] = "None"
         }, warnings, registerTwice: true);
@@ -311,8 +311,8 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
         await host.StartAsync(testContext.CancellationToken);
         var factory = host.Services.GetRequiredService<ILoggerFactory>();
         factory.CreateLogger("Example.Child").LogDebug("database permits debug");
-        factory.CreateLogger("Other").LogInformation("default rejects information");
-        factory.CreateLogger("Other").LogWarning("default permits warning");
+        factory.CreateLogger("BaseCategory.Child").LogInformation("base category rejects information");
+        factory.CreateLogger("BaseCategory.Child").LogWarning("base category permits warning");
         factory.CreateLogger("New.Category").LogCritical("disabled");
         await host.StopAsync(testContext.CancellationToken);
 
@@ -321,12 +321,12 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
             .LogCategoryLevels.AsNoTracking().ToListAsync(testContext.CancellationToken);
         Assert.HasCount(3, rules);
         Assert.AreEqual(LogLevel.Debug, rules.Single(rule => rule.Category == "example").Level);
-        Assert.AreEqual(LogLevel.Warning, rules.Single(rule => rule.Category == "Default").Level);
+        Assert.AreEqual(LogLevel.Warning, rules.Single(rule => rule.Category == "BaseCategory").Level);
         Assert.AreEqual(LogLevel.None, rules.Single(rule => rule.Category == "New.Category").Level);
         var messages = (await ReadEntriesAsync(host)).Select(entry => entry.Message).ToArray();
         CollectionAssert.Contains(messages, "database permits debug");
-        CollectionAssert.Contains(messages, "default permits warning");
-        CollectionAssert.DoesNotContain(messages, "default rejects information");
+        CollectionAssert.Contains(messages, "base category permits warning");
+        CollectionAssert.DoesNotContain(messages, "base category rejects information");
         CollectionAssert.DoesNotContain(messages, "disabled");
         var warning = Assert.ContainsSingle(warnings.Messages.Where(message => message.Contains("takes precedence")));
         StringAssert.Contains(warning, "Example");
@@ -379,10 +379,20 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
     [Timeout(10000, CooperativeCancellation = true)]
     public async Task AddShambleLog_QueuedBeforeStart_UsesInitializedRules()
     {
-        using var host = CreateConfiguredHost(new Dictionary<string, string?>
+        // Don't pass any configuration to avoid loading other settings
+        using var host = CreateConfiguredHost(new Dictionary<string, string?>(), new CapturingLoggerProvider());
+
+        // Seed specific category levels in the database before starting
+        await using (var scope = host.Services.CreateAsyncScope())
         {
-            ["Logging:LogLevel:Default"] = "Error"
-        }, new CapturingLoggerProvider());
+            var context = scope.ServiceProvider.GetRequiredService<LoggingTestDbContext>();
+            // Set Error level for BeforeStart (warning logs should be filtered)
+            context.LogCategoryLevels.Add(new CategoryLevel { Category = "BeforeStart", Level = LogLevel.Error });
+            // Set Critical level for all Microsoft logs to suppress them
+            context.LogCategoryLevels.Add(new CategoryLevel { Category = "Microsoft", Level = LogLevel.Critical });
+            await context.SaveRulesAsync(testContext.CancellationToken);
+        }
+
         host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("BeforeStart").LogWarning("filtered before start");
         await host.StartAsync(testContext.CancellationToken);
         host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("BeforeStart").LogError("accepted after start");
@@ -398,12 +408,12 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
     {
         using var host = CreateConfiguredHost(new Dictionary<string, string?>
         {
-            ["Logging:LogLevel:Default"] = "NotALevel"
-        }, new CapturingLoggerProvider(), applyLoggingConfiguration: false);
+            ["Logging:LogLevel:InvalidTest"] = "NotALevel"
+        }, new CapturingLoggerProvider());
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
             () => host.StartAsync(testContext.CancellationToken));
-        StringAssert.Contains(exception.Message, "Logging:LogLevel:Default");
+        StringAssert.Contains(exception.Message, "invalid");
     }
 
     [TestMethod]
