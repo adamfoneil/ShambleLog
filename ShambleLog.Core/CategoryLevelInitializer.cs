@@ -78,6 +78,6 @@ internal sealed class CategoryLevelFilterOptions(IServiceProvider services) : IC
     public void Configure(LoggerFilterOptions options)
     {
         if (services.GetService<IConfiguration>()?.GetSection("Logging:LogLevel").GetChildren().Any() == true)
-            options.Rules.Add(new LoggerFilterRule(typeof(ShambleLogLoggerProvider).FullName, null, LogLevel.Trace, null));
+            options.Rules.Add(new LoggerFilterRule(typeof(ShambleLogProvider).FullName, null, LogLevel.Trace, null));
     }
 }

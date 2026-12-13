@@ -5,7 +5,7 @@ using System.Globalization;
 
 namespace ShambleLog.Core;
 
-public sealed class ShambleLogLoggerProvider(LogEntryQueue queue, IEnumerable<IdentityUserEnricher> identityEnrichers, IOptions<LoggerFilterOptions>? filterOptions = null) : ILoggerProvider, ISupportExternalScope
+public sealed class ShambleLogProvider(LogEntryQueue queue, IEnumerable<IdentityUserEnricher> identityEnrichers, IOptions<LoggerFilterOptions>? filterOptions = null) : ILoggerProvider, ISupportExternalScope
 {
     private readonly LogEntryQueue _queue = queue;
     private readonly IdentityUserEnricher? _identityEnricher = identityEnrichers.FirstOrDefault();

@@ -22,7 +22,7 @@ internal static class Registration
         builder.Services.TryAddSingleton<LogEntryPipeline>();
         builder.Services.TryAddSingleton<LogEntryQueue>();
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<LoggerFilterOptions>, CategoryLevelFilterOptions>());
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, ShambleLogLoggerProvider>());
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, ShambleLogProvider>());
         builder.Services.TryAddSingleton<ICategoryLevelInitializer, CategoryLevelInitializer>();
         builder.Services.TryAddSingleton<LogEntryWriter>();
         builder.Services.AddHostedService(services => services.GetRequiredService<LogEntryWriter>());        
