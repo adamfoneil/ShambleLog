@@ -113,7 +113,7 @@ public class CategoryGate(IDbFactory dbFactory)
 
     public async Task LoadCategoriesAsync(ILoggingDbContext db)
     {        
-        var newLevels = await db.LogCategoryLevels.ToDictionaryAsync(row => row.Category, row => row.Level, StringComparer.OrdinalIgnoreCase);
+        var newLevels = await db.LogCategoryLevels.AsNoTracking().TagAsShambleLogInternal().ToDictionaryAsync(row => row.Category, row => row.Level, StringComparer.OrdinalIgnoreCase);
 
         lock (_lock)
         {

@@ -2,11 +2,18 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ShambleLog.Core.Logger;
 using ShambleLog.Core.Middleware;
 
 namespace ShambleLog.Core;
+
+internal sealed class CompletedHostedService : IHostedService
+{
+    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+}
 
 internal static class Registration
 {
@@ -37,6 +44,14 @@ internal static class Registration
         builder.Services.TryAddSingleton<LogEntryWriter>();
         builder.Services.AddHostedService(services => services.GetRequiredService<LogEntryWriter>());
 
+        // Set the CategoryGate in LoggerExtensions so ChangeTracker can use it
+        builder.Services.AddHostedService(services =>
+        {
+            var categoryGate = services.GetRequiredService<CategoryGate>();
+            LoggerExtensions.SetCategoryGate(categoryGate);
+            return new CompletedHostedService();
+        });
+
         var shambleBuilder = new ShambleLogBuilder(builder.Services);
 
         if (configure is not null)
@@ -65,13 +80,14 @@ internal static class Registration
             if (!string.IsNullOrEmpty(defaultLevel))
             {
                 throw new InvalidOperationException(
-                    $"ShambleLog does not support 'Logging:LogLevel:Default' in appsettings.json. " +
-                    $"Remove the Default logging level from your configuration and use ShambleLog's Categories " +
-                    $"to manage log levels. ShambleLog will automatically create a 'Default' category " +
-                    $"if one doesn't exist. Current value: '{defaultLevel}'");
+                    """
+                    ShambleLog does not support 'Logging:LogLevel:Default' in appsettings.json. Remove the Default logging level from your configuration 
+                    and use ShambleLog's Categories to manage log levels. ShambleLog will automatically create a 'Default' category if one doesn't exist. Current value: '{defaultLevel}'
+                    """);
             }
         }
     }
 }
+
 
 

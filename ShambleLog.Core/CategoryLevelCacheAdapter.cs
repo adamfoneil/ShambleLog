@@ -16,6 +16,6 @@ internal sealed class CategoryLevelCacheAdapter(CategoryGate categoryGate, ILogg
 
     public void Invalidate()
     {
-        // No-op; CategoryGate handles reloading on demand
+        // No-op; CategoryGate handles reloading on demand when changes are saved via its own methods
     }
 }
