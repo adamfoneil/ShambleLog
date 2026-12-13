@@ -35,7 +35,7 @@ internal static class Registration
             configure(shambleBuilder);
         }
 
-        // Add default category level filter middleware
+        // Add default category level filter middleware LAST (so it runs innermost, right before terminal)
         shambleBuilder.Use<CategoryLevelFilterMiddleware>();
 
         foreach (var component in shambleBuilder.Components)
