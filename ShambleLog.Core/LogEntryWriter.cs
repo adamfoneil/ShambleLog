@@ -8,7 +8,7 @@ namespace ShambleLog.Core;
 /// Background service that persists log entries from the queue to the database.
 /// Extends QueueConsumer for backward compatibility with existing tests.
 /// </summary>
-public sealed class LogEntryWriter(LogEntryQueue queue, IDbFactory db, IServiceProvider serviceProvider) : QueueConsumer(queue, db, serviceProvider)
+public sealed class LogEntryWriter(LogEntryQueue queue, IDbFactory db, IServiceProvider serviceProvider) : QueueConsumer(queue, serviceProvider)
 {
     private double _ingestionRate;
 

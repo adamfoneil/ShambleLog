@@ -5,7 +5,7 @@ namespace ShambleLog.Core.Logger;
 
 public class LogEntryQueue(CategoryGate categoryGate)
 {
-    private readonly AsyncLocal<bool> _suppressLogging = new();
+    private static readonly AsyncLocal<bool> _isSavingLogEntries = new();    
     private int _closedWarningWritten;
     private readonly CategoryGate _categoryGate = categoryGate;
 
@@ -14,6 +14,20 @@ public class LogEntryQueue(CategoryGate categoryGate)
         SingleReader = true,
         AllowSynchronousContinuations = false
     });
+
+    internal static bool IsSavingLogEntries => _isSavingLogEntries.Value;
+
+    internal static IDisposable SuppressInternalLogging()
+    {
+        var previous = _isSavingLogEntries.Value;
+        _isSavingLogEntries.Value = true;
+        return new SaveContextScope(previous);
+    }
+
+    private sealed class SaveContextScope(bool previous) : IDisposable
+    {
+        public void Dispose() => _isSavingLogEntries.Value = previous;
+    }
 
     internal void Enqueue(LogEntry entry)
     {

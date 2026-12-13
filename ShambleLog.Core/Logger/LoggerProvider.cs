@@ -27,7 +27,9 @@ public class LoggerProvider(CategoryGate categoryGate, LogEntryQueue queue, IEnu
 
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => _scopeProvider().Push(state);
 
-        public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
+        public bool IsEnabled(LogLevel logLevel) =>
+            logLevel != LogLevel.None &&
+            !(LogEntryQueue.IsSavingLogEntries && _category.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal));
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {

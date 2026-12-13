@@ -1,14 +1,11 @@
-﻿using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using ShambleLog.Core.Entities;
 
 namespace ShambleLog.Core.Logger;
 
-public class QueueConsumer(LogEntryQueue queue, IDbFactory db, IServiceProvider serviceProvider) : BackgroundService
+public class QueueConsumer(LogEntryQueue queue, IServiceProvider serviceProvider) : BackgroundService
 {
-    private readonly LogEntryQueue _queue = queue;
-    private readonly IDbFactory _db = db;
+    private readonly LogEntryQueue _queue = queue;    
     private readonly IServiceProvider _serviceProvider = serviceProvider;
     private LogEntryDelegate? _pipeline;
     public new Task? ExecuteTask { get; private set; }
@@ -23,7 +20,11 @@ public class QueueConsumer(LogEntryQueue queue, IDbFactory db, IServiceProvider 
                 {
                     var dbContext = context.Services.GetRequiredService<ILoggingDbContext>();
                     dbContext.LogEntries.Add(context.Entry);
-                    await dbContext.SaveChangesAsync(context.CancellationToken);
+
+                    using (LogEntryQueue.SuppressInternalLogging())
+                    {
+                        await dbContext.SaveChangesAsync(context.CancellationToken);
+                    }
                 }
                 var components = _serviceProvider.GetServices<LogEntryPipelineComponent>();
                 _pipeline = ShambleLogBuilder.Build(components.Select(c => c.Component), terminal);
@@ -60,10 +61,6 @@ public class QueueConsumer(LogEntryQueue queue, IDbFactory db, IServiceProvider 
                 var context = new LogEntryContext(entry, scope.ServiceProvider, CancellationToken.None);
                 await Pipeline(context);
             }
-        }
-        catch (Exception)
-        {
-            throw;
         }
     }
 
