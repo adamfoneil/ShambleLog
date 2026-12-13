@@ -1,9 +1,10 @@
 ﻿@page "/"
 @using ShambleLog.Core.Queries
+@using ShambleLog.Core.Logger
 @using ShambleLog.RCL
 @using Demo.Entities
 @using Microsoft.EntityFrameworkCore
-@inject CategoryLevelQuery CategoryLevelQuery
+@inject CategoryGate CategoryGate
 @inject ScopedQueryRunner Queries
 @inject IJSRuntime JS
 @inject ILogger<Home> Logger
@@ -44,7 +45,7 @@
     </p>
 </section>
 
-<LogViewer CategoryLevelQuery="CategoryLevelQuery" Queries="Queries" EFCoreEnabled="true" />
+<LogViewer CategoryGate="CategoryGate" Queries="Queries" EFCoreEnabled="true" />
 
 @code {
     private bool _isSending;
