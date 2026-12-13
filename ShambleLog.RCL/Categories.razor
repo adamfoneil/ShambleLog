@@ -38,6 +38,16 @@
     <RadzenTextBox @bind-Value="_search" Immediate="true" Placeholder="Search categories" aria-label="Search categories" />
     <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="Refresh" disabled="@_busy">Refresh</button>
 </div>
+<div class="d-flex gap-3 mb-2">
+    <label class="d-flex align-items-center gap-2">
+        <RadzenCheckBox @bind-Value="_showLiveCategories" />
+        Show live categories
+    </label>
+    <label class="d-flex align-items-center gap-2">
+        <RadzenCheckBox @bind-Value="_allowEditingRetention" />
+        Edit retention periods
+    </label>
+</div>
 @if (_error is not null && _editing is null)
 {
     <div class="text-danger" role="alert">@_error</div>
@@ -52,14 +62,23 @@
         }
         else
         {
-            <div class="d-flex justify-content-between align-items-center gap-2">
+            <div class="d-flex justify-content-between align-items-center gap-2 my-2">
                 <div class="text-break">
                     <strong>@rule.Category</strong>
                     <span class="badge @CssUtil.GetLogLevelBadgeClass(rule.Level)">@rule.Level</span>
-                    <span class="d-inline-flex align-items-center gap-1 ms-1" title="Retention days; leave blank to keep the entry's retention unchanged">
-                        <RadzenNumeric TValue="int?" Value="@rule.RetentionDays" Change="@(days => SetRetentionDays(rule.Category, days))" Min="0" InputSize="InputSize.ExtraSmall" ShowUpDown="false" Placeholder="-" Disabled="@_busy" Style="width: 3.5rem" aria-label="@($"Retention days for {rule.Category}")" />
-                        <small>days</small>
-                    </span>
+                    @if (_allowEditingRetention)
+                    {
+                        <span class="d-inline-flex align-items-center gap-1 ms-1" title="Retention days; leave blank to keep the entry's retention unchanged">
+                            <RadzenNumeric TValue="int?" Value="@rule.RetentionDays" Change="@(days => SetRetentionDays(rule.Category, days))" Min="0" InputSize="InputSize.ExtraSmall" ShowUpDown="false" Placeholder="-" Disabled="@_busy" Style="width: 3.5rem" aria-label="@($"Retention days for {rule.Category}")" />
+                            <small>days</small>
+                        </span>
+                    }
+                    else if (rule.RetentionDays.HasValue)
+                    {
+                        <span class="d-inline-flex align-items-center gap-1 ms-1 small" title="Retention days (read-only)">
+                            @rule.RetentionDays days
+                        </span>
+                    }
                     @if (rule.IsTemporary)
                     {
                         <span class="badge bg-secondary ms-2">Temporary</span>
@@ -74,26 +93,29 @@
                 </div>
             </div>
         }
-        @foreach (var projectedSummary in group.Summaries)
+        @if (_showLiveCategories)
         {
-            var summary = projectedSummary.Result;
-            <div class="ms-4 mt-1 d-flex justify-content-between align-items-center gap-2" @key="summary.Category" @onclick="() => CategorySelected.InvokeAsync(summary.Category)">
-              <div>
-                <button type="button" class="btn btn-link btn-sm p-0" aria-label="Filter logs by @summary.Category" title="@summary.Category">@projectedSummary.DisplayCategory</button>
-                @if (projectedSummary.LiveLevelOptions.Length > 0)
-                {
-                    <button type="button" class="detail-menu-button" @onclick="args => OpenLevelMenu(args, summary, rule.Level, projectedSummary.LiveLevelOptions)" @onclick:stopPropagation="true" disabled="@_busy" aria-label="@($"Adjust detail for {summary.Category}")" title="Adjust detail" aria-haspopup="menu"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><circle cx="2" cy="6" r="1" /><circle cx="6" cy="6" r="1" /><circle cx="10" cy="6" r="1" /></svg></button>
-                }
-              </div>
-              <div class="text-nowrap">
-                @foreach (var count in summary.LevelCounts.OrderBy(item => item.Key))
-                {
-                    <button type="button" class="btn p-0 border-0" @onclick="() => CategoryLevelSelected.InvokeAsync((summary.Category, count.Key))" @onclick:stopPropagation="true" aria-label="Filter logs by @summary.Category and @count.Key level">
-                        <span class="badge @CssUtil.GetLogLevelBadgeClass(count.Key) me-2" title="@count.Key">@count.Value</span>
-                    </button>
-                }
-              </div>
-            </div>
+            @foreach (var projectedSummary in group.Summaries)
+            {
+                var summary = projectedSummary.Result;
+                <div class="ms-4 mt-1 d-flex justify-content-between align-items-center gap-2" @key="summary.Category" @onclick="() => CategorySelected.InvokeAsync(summary.Category)">
+                  <div>
+                    <button type="button" class="btn btn-link btn-sm p-0" aria-label="Filter logs by @summary.Category" title="@summary.Category">@projectedSummary.DisplayCategory</button>
+                    @if (projectedSummary.LiveLevelOptions.Length > 0)
+                    {
+                        <button type="button" class="detail-menu-button" @onclick="args => OpenLevelMenu(args, summary, rule.Level, projectedSummary.LiveLevelOptions)" @onclick:stopPropagation="true" disabled="@_busy" aria-label="@($"Adjust detail for {summary.Category}")" title="Adjust detail" aria-haspopup="menu"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><circle cx="2" cy="6" r="1" /><circle cx="6" cy="6" r="1" /><circle cx="10" cy="6" r="1" /></svg></button>
+                    }
+                  </div>
+                  <div class="text-nowrap">
+                    @foreach (var count in summary.LevelCounts.OrderBy(item => item.Key))
+                    {
+                        <button type="button" class="btn p-0 border-0" @onclick="() => CategoryLevelSelected.InvokeAsync((summary.Category, count.Key))" @onclick:stopPropagation="true" aria-label="Filter logs by @summary.Category and @count.Key level">
+                            <span class="badge @CssUtil.GetLogLevelBadgeClass(count.Key) me-2" title="@count.Key">@count.Value</span>
+                        </button>
+                    }
+                  </div>
+                </div>
+            }
         }
     </div>
 }
@@ -126,6 +148,8 @@
     private string? _error;
     private bool _busy;
     private bool _refreshPending;
+    private bool _showLiveCategories = true;
+    private bool _allowEditingRetention = false;
     private bool _initialized;
     private DateOnly? _lastDate;
     private string? _lastTimeExpression;
