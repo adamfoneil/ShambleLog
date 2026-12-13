@@ -23,7 +23,7 @@ public sealed class SuppressedCategoryTracker
         lock (_lock)
         {
             var key = (category, suppressedLevel);
-            if (!_entries.ContainsKey(key)) _entries[key] = DateTime.UtcNow;
+            _entries[key] = DateTime.UtcNow;
         }
     }
 }
