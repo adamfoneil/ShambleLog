@@ -37,8 +37,7 @@ public sealed class LogEntryWriter(LogEntryQueue queue, IServiceScopeFactory sco
                 {
                     await using var scope = scopeFactory.CreateAsyncScope();
                     var gate = scope.ServiceProvider.GetRequiredService<CategoryLevelGate>();
-                    if (!await gate.IsEnabledAsync(entry, stoppingToken))
-                        continue;
+                    if (!await gate.IsEnabledAsync(entry, stoppingToken)) continue;
 
                     var pipeline = scope.ServiceProvider.GetRequiredService<LogEntryPipeline>();
                     context = new LogEntryContext(entry, scope.ServiceProvider, stoppingToken);
@@ -72,7 +71,7 @@ public sealed class LogEntryWriter(LogEntryQueue queue, IServiceScopeFactory sco
     }
 }
 
-internal sealed class CategoryLevelGate(ILoggingDbContext context, SuppressedCategoryTracker suppressedCategories)
+internal sealed class CategoryLevelGate(ILoggingDbContext context, SuppressedCategoryTracker suppressedCategories, ILogger<CategoryLevelGate> logger)
 {
     public async Task<bool> IsEnabledAsync(LogEntry entry, CancellationToken cancellationToken)
     {
@@ -80,11 +79,31 @@ internal sealed class CategoryLevelGate(ILoggingDbContext context, SuppressedCat
         var rule = CategoryLevelResolver.FindEffective(rules, entry.Category);
         var minimumLevel = rule?.Level;
         var isEnabled = minimumLevel is null || (minimumLevel != LogLevel.None && entry.Level >= minimumLevel);
+
+        if (logger.IsEnabled(LogLevel.Debug))
+        {
+            var rulesInfo = string.Join("; ", rules.Select(r => $"{r.Category}={r.Level}"));
+            logger.LogDebug(
+                "CategoryLevelGate evaluation: Category={Category}, EntryLevel={EntryLevel}, MatchedRule={MatchedRule}, MinimumLevel={MinimumLevel}, IsEnabled={IsEnabled}, AllRules=[{AllRules}]",
+                entry.Category, entry.Level, rule?.Category ?? "(none)", minimumLevel, isEnabled, rulesInfo);
+        }
+
         if (!isEnabled)
+        {
             suppressedCategories.Record(entry.Category, entry.Level);
-        else if (rule?.RetentionDays is int retentionDays)
-            entry.RetentionDays = retentionDays;
+        }            
+        else
+        {
+            if (rule?.RetentionDays is int retentionDays) entry.RetentionDays = retentionDays;
+
+            // Store gate information for debugging
+            if (rule is not null)
+            {
+                entry.Properties["CategoryRule"] = rule.Category;
+                entry.Properties["LevelRule"] = rule.Level.ToString();
+            }
+        }
+
         return isEnabled;
     }
-
 }
