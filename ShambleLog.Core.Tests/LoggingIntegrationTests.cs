@@ -547,7 +547,7 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
 
         var entry = Assert.ContainsSingle(await ReadEntriesAsync(host));
         Assert.AreEqual("One entry", entry.Message);
-        Assert.ContainsSingle(host.Services.GetServices<ILoggerProvider>().OfType<ShambleLogProvider>());
+        Assert.ContainsSingle(host.Services.GetServices<ILoggerProvider>().OfType<LoggerProviderBridge>());
     }
 
     [TestMethod]

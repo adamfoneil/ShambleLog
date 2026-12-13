@@ -4,7 +4,7 @@ using ShambleLog.Core.Logger;
 namespace ShambleLog.Core;
 
 /// <summary>
-/// Bridge that wraps LoggerProvider as an ILoggerProvider for DI registration
+/// Internal bridge that wraps LoggerProvider as an ILoggerProvider for DI registration
 /// </summary>
 internal sealed class LoggerProviderBridge(CategoryGate categoryGate, LogEntryQueue queue, IEnumerable<IdentityUserEnricher> identityEnrichers) : ILoggerProvider
 {
