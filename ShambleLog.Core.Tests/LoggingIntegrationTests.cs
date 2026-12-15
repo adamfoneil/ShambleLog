@@ -129,6 +129,13 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
     public async Task Log_BelowMinimumLevel_DoesNotPersistFilteredEntries()
     {
         using var host = CreateHost();
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<LoggingTestDbContext>();
+            context.LogCategoryLevels.Add(new CategoryLevel { Category = "Default", Level = LogLevel.Warning });
+            await context.SaveRulesAsync(testContext.CancellationToken);
+        }
+
         await host.StartAsync(testContext.CancellationToken);
         var logger = host.Services.GetRequiredService<ILogger<LoggingIntegrationTests>>();
 
@@ -475,19 +482,17 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
         logger.LogWarning("before change");
         await host.Services.GetRequiredService<WriteBehavior>().EntrySaved.WaitAsync(testContext.CancellationToken);
 
-        // Update the rule and invalidate the cache
         await using (var scope = host.Services.CreateAsyncScope())
         {
             var context = scope.ServiceProvider.GetRequiredService<LoggingTestDbContext>();
             var rule = await context.LogCategoryLevels.SingleAsync(testContext.CancellationToken);
             rule.Level = LogLevel.Error;
             await context.SaveRulesAsync(testContext.CancellationToken);
-
-            // Invalidate the cache after modifying the rule
-            var cache = scope.ServiceProvider.GetService<ICategoryLevelCache>();
-            cache?.Invalidate();
+            await host.Services.GetRequiredService<CategoryGate>().LoadCategoriesAsync(context);
         }
 
+        Assert.IsFalse(logger.IsEnabled(LogLevel.Warning));
+        Assert.IsTrue(logger.IsEnabled(LogLevel.Error));
         logger.LogWarning("after change rejected");
         logger.LogError("after change accepted");
         await host.StopAsync(testContext.CancellationToken);
