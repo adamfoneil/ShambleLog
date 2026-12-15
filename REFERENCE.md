@@ -226,4 +226,6 @@ NuGet.org feed propagation can take time after publication. Before updating depe
 
 ## Tests
 
-`ShambleLog.Core.Tests` contains MSTest integration tests using isolated EF Core in-memory databases. Run them in Visual Studio Test Explorer or with `dotnet test ShambleLog.slnx`. The suite covers structured log data, filtering, concurrent writes and shutdown draining, duplicate registration, log entry middleware, recursion prevention, and database failure propagation.
+`ShambleLog.Core.Tests` references the Core source project and tests its behavior, including structured logging, filtering, shutdown draining, middleware, and query translation. The Core publishing workflow runs this project in Release mode, independently of downstream ShambleLog projects and the viewer.
+
+`ShambleLog.Integration.Tests` covers PostgreSQL, the Demo, and non-UI RCL helpers. It also runs shared Core tests used by mixed test fixtures. The PostgreSQL and RCL publishing workflows run both test projects. Run all tests in Visual Studio Test Explorer or with `dotnet test ShambleLog.slnx`.

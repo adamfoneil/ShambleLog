@@ -10,6 +10,7 @@ namespace ShambleLog.Core.Logger;
 public class CategoryGate(IDbFactory dbFactory)
 {
     private Dictionary<string, LogLevel> _categoryLevels = [];
+    private Dictionary<string, CategoryLevel> _categoryRules = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string, LogLevel), DateTime> _suppressions = [];
     private readonly Lock _lock = new();
 
@@ -112,11 +113,14 @@ public class CategoryGate(IDbFactory dbFactory)
     }
 
     public async Task LoadCategoriesAsync(ILoggingDbContext db)
-    {        
-        var newLevels = await db.LogCategoryLevels.AsNoTracking().TagAsShambleLogInternal().ToDictionaryAsync(row => row.Category, row => row.Level, StringComparer.OrdinalIgnoreCase);
+    {
+        var rules = await db.LogCategoryLevels.AsNoTracking().TagAsShambleLogInternal().ToListAsync();
+        var newRules = rules.ToDictionary(rule => rule.Category, StringComparer.OrdinalIgnoreCase);
+        var newLevels = newRules.ToDictionary(rule => rule.Key, rule => rule.Value.Level, StringComparer.OrdinalIgnoreCase);
 
         lock (_lock)
         {
+            _categoryRules = newRules;
             _categoryLevels = newLevels;
         }
     }
@@ -147,24 +151,28 @@ public class CategoryGate(IDbFactory dbFactory)
     /// Gets the effective minimum log level for a category, considering hierarchical category matching.
     /// Matches the most specific category first (longest prefix), falls back to "Default".
     /// </summary>
-    public LogLevel? GetEffectiveLevel(string category)
+    public LogLevel? GetEffectiveLevel(string category) => GetEffectiveRule(category)?.Level;
+
+    internal (string Category, LogLevel Level, int? RetentionDays)? GetEffectiveRule(string category)
     {
         lock (_lock)
         {
-            if (_categoryLevels.TryGetValue(category, out var exactMatch))
-                return exactMatch;
+            if (_categoryRules.TryGetValue(category, out var exactMatch))
+                return (exactMatch.Category, exactMatch.Level, exactMatch.RetentionDays);
 
-            var prefixMatches = _categoryLevels
-                .Where(kvp => !string.Equals(kvp.Key, "Default", StringComparison.OrdinalIgnoreCase)
-                    && category.StartsWith(kvp.Key, StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(kvp => kvp.Key.Length)
-                .ThenBy(kvp => kvp.Key, StringComparer.Ordinal)
+            var prefixMatch = _categoryRules
+                .Where(rule => !string.Equals(rule.Key, "Default", StringComparison.OrdinalIgnoreCase)
+                    && category.StartsWith(rule.Key, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(rule => rule.Key.Length)
+                .ThenBy(rule => rule.Key, StringComparer.Ordinal)
                 .FirstOrDefault();
 
-            if (!string.IsNullOrEmpty(prefixMatches.Key))
-                return prefixMatches.Value;
+            if (!string.IsNullOrEmpty(prefixMatch.Key))
+                return (prefixMatch.Value.Category, prefixMatch.Value.Level, prefixMatch.Value.RetentionDays);
 
-            return _categoryLevels.TryGetValue("Default", out var defaultLevel) ? defaultLevel : null;
+            return _categoryRules.TryGetValue("Default", out var defaultRule)
+                ? (defaultRule.Category, defaultRule.Level, defaultRule.RetentionDays)
+                : null;
         }
     }
 

@@ -262,17 +262,15 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
 
         Assert.IsEmpty(initialSnapshots);
         var suppressedList = gate.GetSuppressedCategories();
-        var singleItem = Assert.ContainsSingle(suppressedList);
-        Assert.AreEqual("Example", singleItem.Category);
-        Assert.AreEqual(LogLevel.Warning, singleItem.SuppressedLevel);
-        Assert.IsTrue((DateTime.UtcNow - singleItem.BlockedAt).TotalSeconds < 5);
+        Assert.HasCount(2, suppressedList);
+        Assert.IsTrue(suppressedList.All(item => item.Category == "Example"));
+        CollectionAssert.AreEquivalent(new[] { LogLevel.Information, LogLevel.Warning },
+            suppressedList.Select(item => item.SuppressedLevel).ToArray());
+        Assert.IsTrue(suppressedList.All(item => (DateTime.UtcNow - item.BlockedAt).TotalSeconds < 5));
 
-        // Verify new call returns current state
         var newList = gate.GetSuppressedCategories();
-        Assert.AreEqual(1, newList.Count);
-        var newItem = Assert.ContainsSingle(newList);
-        Assert.AreEqual("Example", newItem.Category);
-        Assert.AreEqual(LogLevel.Warning, newItem.SuppressedLevel);
+        Assert.HasCount(2, newList);
+        Assert.IsTrue(newList.All(item => item.Category == "Example"));
     }
 
     [TestMethod]
@@ -319,7 +317,8 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
         await using var readScope = host.Services.CreateAsyncScope();
         var rules = await readScope.ServiceProvider.GetRequiredService<LoggingTestDbContext>()
             .LogCategoryLevels.AsNoTracking().ToListAsync(testContext.CancellationToken);
-        Assert.HasCount(3, rules);
+        Assert.HasCount(4, rules);
+        Assert.AreEqual(LogLevel.Information, rules.Single(rule => rule.Category == "Default").Level);
         Assert.AreEqual(LogLevel.Debug, rules.Single(rule => rule.Category == "example").Level);
         Assert.AreEqual(LogLevel.Warning, rules.Single(rule => rule.Category == "BaseCategory").Level);
         Assert.AreEqual(LogLevel.None, rules.Single(rule => rule.Category == "New.Category").Level);
@@ -999,6 +998,33 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
 
     [TestMethod]
     [Timeout(10000, CooperativeCancellation = true)]
+    public async Task StopAsync_WaitsForInFlightEntryBeforeCancellingWriter()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var host = CreateLinkedHost(shamble => shamble.Use(async (context, next) =>
+        {
+            started.TrySetResult();
+            await release.Task.WaitAsync(context.CancellationToken);
+            await next(context);
+        }));
+        await host.StartAsync(testContext.CancellationToken);
+        host.Services.GetRequiredService<ILogger<LoggingIntegrationTests>>().LogWarning("In flight");
+        await started.Task.WaitAsync(testContext.CancellationToken);
+
+        var stopping = host.StopAsync(testContext.CancellationToken);
+        Assert.IsFalse(stopping.IsCompleted);
+        release.SetResult();
+        await stopping;
+
+        await using var scope = host.Services.CreateAsyncScope();
+        var entries = await scope.ServiceProvider.GetRequiredService<LinkedLoggingDbContext>()
+            .LogEntries.AsNoTracking().ToListAsync(testContext.CancellationToken);
+        Assert.AreEqual("In flight", Assert.ContainsSingle(entries).Message);
+    }
+
+    [TestMethod]
+    [Timeout(10000, CooperativeCancellation = true)]
     public async Task StopAsync_MiddlewareFails_PropagatesFailureWithoutSaving()
     {
         using var host = CreateLinkedHost(shamble => shamble.Use<NameDetailMiddleware>());
@@ -1019,20 +1045,19 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
     }
 
     private static IHost CreateConfiguredHost(Dictionary<string, string?> values, CapturingLoggerProvider warnings,
-        bool registerTwice = false, bool applyLoggingConfiguration = true)
+        bool registerTwice = false)
     {
         var databaseRoot = new InMemoryDatabaseRoot();
         return new HostBuilder()
             .ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(values))
-            .ConfigureLogging((context, logging) =>
+            .ConfigureLogging((_, logging) =>
             {
                 logging.ClearProviders();
-                if (applyLoggingConfiguration)
-                    logging.AddConfiguration(context.Configuration.GetSection("Logging"));
                 logging.AddProvider(warnings);
                 logging.AddShambleLog<LoggingTestDbContext>();
                 if (registerTwice)
                     logging.AddShambleLog<LoggingTestDbContext>();
+                FilterFrameworkLogs(logging);
             })
             .ConfigureServices(services =>
             {
@@ -1060,6 +1085,20 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
         }
     }
 
+    private static void FilterFrameworkLogs(ILoggingBuilder logging)
+    {
+        var categories = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Microsoft.EntityFrameworkCore.Infrastructure",
+            "Microsoft.EntityFrameworkCore.ChangeTracking",
+            "Microsoft.EntityFrameworkCore.Update",
+            "Microsoft.Hosting.Lifetime",
+            "Microsoft.Extensions.Hosting.Internal.Host",
+            "ShambleLog.Core.ShambleLogInitializer"
+        };
+        logging.AddFilter<LoggerProviderBridge>((category, _) => category is null || !categories.Contains(category));
+    }
+
     private static IHost CreateLinkedHost(Action<ShambleLogBuilder> configure,
         RetentionPeriodOptions? retentionPeriodOptions = null, bool registerTwice = false)
     {
@@ -1077,6 +1116,7 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
                 });
                 if (registerTwice)
                     logging.AddShambleLog<LinkedLoggingDbContext>();
+                FilterFrameworkLogs(logging);
             })
             .ConfigureServices(services =>
             {
@@ -1110,6 +1150,7 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
                 });
                 if (registerTwice)
                     logging.AddShambleLog<LoggingTestDbContext>();
+                FilterFrameworkLogs(logging);
             })
             .ConfigureServices(services =>
             {
@@ -1124,11 +1165,20 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
             .Build();
     }
 
+    private static bool IsInfrastructureLog(LogEntry entry) => entry.Category is
+        "Microsoft.EntityFrameworkCore.Infrastructure"
+        or "Microsoft.EntityFrameworkCore.ChangeTracking"
+        or "Microsoft.EntityFrameworkCore.Update"
+        or "Microsoft.Hosting.Lifetime"
+        or "Microsoft.Extensions.Hosting.Internal.Host"
+        or "ShambleLog.Core.ShambleLogInitializer";
+
     private async Task<List<LogEntry>> ReadEntriesAsync(IHost host)
     {
         await using var scope = host.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<LoggingTestDbContext>()
+        var entries = await scope.ServiceProvider.GetRequiredService<LoggingTestDbContext>()
             .LogEntries.AsNoTracking().ToListAsync(testContext.CancellationToken);
+        return entries.Where(entry => !IsInfrastructureLog(entry)).ToList();
     }
 
     private static JsonElement Property(LogEntry entry, string name) =>
@@ -1200,9 +1250,11 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
 
     private sealed class LoggingTestDbContext(
         DbContextOptions<LoggingTestDbContext> options,
-        ILogger<LoggingTestDbContext> logger,
+        ILoggerFactory loggerFactory,
         WriteBehavior behavior) : DbContext(options), ILoggingDbContext
     {
+        private readonly ILogger _logger = loggerFactory.CreateLogger("Microsoft.EntityFrameworkCore.Database.Command");
+
         public DbSet<LogEntry> LogEntries { get; set; } = null!;
         public DbSet<CategoryLevel> LogCategoryLevels { get; set; } = null!;
         public DbSet<SavedSearch> SavedSearches { get; set; }
@@ -1211,8 +1263,8 @@ public sealed class LoggingIntegrationTests(TestContext testContext)
 
         public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
-            behavior.DatabaseLoggingEnabled = logger.IsEnabled(LogLevel.Warning);
-            logger.LogWarning("A database log must not be re-enqueued");
+            behavior.DatabaseLoggingEnabled = _logger.IsEnabled(LogLevel.Warning);
+            _logger.LogWarning("A database log must not be re-enqueued");
             if (behavior.FailWrites)
                 throw new InvalidOperationException("Simulated database failure");
             var result = await base.SaveChangesAsync(cancellationToken);

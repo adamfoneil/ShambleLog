@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using System.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 namespace ShambleLog.Core.Logger;
@@ -16,14 +17,17 @@ public class QueueConsumer(LogEntryQueue queue, IServiceProvider serviceProvider
         {
             if (_pipeline == null)
             {
-                static async Task terminal(LogEntryContext context)
+                async Task terminal(LogEntryContext context)
                 {
+                    var processingTime = Stopwatch.GetElapsedTime(context.ProcessingStartedTimestamp);
                     using (LogEntryQueue.SuppressInternalLogging())
                     {
                         var dbContext = context.Services.GetRequiredService<ILoggingDbContext>();
                         dbContext.LogEntries.Add(context.Entry);
                         await dbContext.SaveChangesAsync(context.CancellationToken);
                     }
+
+                    OnEntrySaved(processingTime);
                 }
                 var components = _serviceProvider.GetServices<LogEntryPipelineComponent>();
                 _pipeline = ShambleLogBuilder.Build(components.Select(c => c.Component), terminal);
@@ -31,6 +35,8 @@ public class QueueConsumer(LogEntryQueue queue, IServiceProvider serviceProvider
             return _pipeline;
         }
     }
+
+    protected virtual void OnEntrySaved(TimeSpan processingTime) { }
 
     public override async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -47,7 +53,10 @@ public class QueueConsumer(LogEntryQueue queue, IServiceProvider serviceProvider
             await foreach (var entry in _queue.Reader.ReadAllAsync(stoppingToken))
             {
                 await using var scope = _serviceProvider.CreateAsyncScope();
-                var context = new LogEntryContext(entry, scope.ServiceProvider, stoppingToken);
+                var context = new LogEntryContext(entry, scope.ServiceProvider, stoppingToken)
+                {
+                    ProcessingStartedTimestamp = Stopwatch.GetTimestamp()
+                };
                 await Pipeline(context);
             }
         }
@@ -57,7 +66,10 @@ public class QueueConsumer(LogEntryQueue queue, IServiceProvider serviceProvider
             while (_queue.Reader.TryRead(out var entry))
             {
                 await using var scope = _serviceProvider.CreateAsyncScope();
-                var context = new LogEntryContext(entry, scope.ServiceProvider, CancellationToken.None);
+                var context = new LogEntryContext(entry, scope.ServiceProvider, CancellationToken.None)
+                {
+                    ProcessingStartedTimestamp = Stopwatch.GetTimestamp()
+                };
                 await Pipeline(context);
             }
         }
@@ -66,11 +78,14 @@ public class QueueConsumer(LogEntryQueue queue, IServiceProvider serviceProvider
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         _queue.Complete();
-        await base.StopAsync(cancellationToken);
-
-        if (ExecuteTask != null)
+        try
         {
-            await ExecuteTask;
+            if (ExecuteTask is not null)
+                await ExecuteTask.WaitAsync(cancellationToken);
+        }
+        finally
+        {
+            await base.StopAsync(cancellationToken);
         }
     }
 }

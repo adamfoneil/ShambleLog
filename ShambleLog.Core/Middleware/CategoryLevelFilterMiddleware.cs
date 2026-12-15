@@ -13,13 +13,12 @@ public sealed class CategoryLevelFilterMiddleware : ILogEntryMiddleware
 
     public async Task InvokeAsync(LogEntryContext context, LogEntryDelegate next)
     {
-        if (!_categoryGate.IsSuppressed(context.Entry.Category, context.Entry.Level))
-        {
-            await next(context);
-        }
-        else
+        if (_categoryGate.IsSuppressed(context.Entry.Category, context.Entry.Level))
         {
             _categoryGate.TrackSuppression(context.Entry.Category, context.Entry.Level);
+            return;
         }
+
+        await next(context);
     }
 }

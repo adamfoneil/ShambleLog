@@ -19,8 +19,11 @@ jobs:
         with:
           dotnet-version: 11.0.x
 
-      - name: Run tests
+      - name: Run Core tests
         run: dotnet test ./ShambleLog.Core.Tests/ShambleLog.Core.Tests.csproj --configuration Release
+
+      - name: Run integration tests
+        run: dotnet test ./ShambleLog.Integration.Tests/ShambleLog.Integration.Tests.csproj --configuration Release
 
       - name: Pack ShambleLog.PostgreSQL
         run: dotnet pack ./ShambleLog.PostgreSQL/ShambleLog.PostgreSQL.csproj --configuration Release --output ./artifacts

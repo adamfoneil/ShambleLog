@@ -11,6 +11,15 @@ namespace ShambleLog.Core;
 public sealed class LogEntryWriter(LogEntryQueue queue, IDbFactory db, IServiceProvider serviceProvider) : QueueConsumer(queue, serviceProvider)
 {
     private double _ingestionRate;
+    private long _successfulWrites;
+    private long _processingTicks;
 
     public double IngestionRate => Volatile.Read(ref _ingestionRate);
+
+    protected override void OnEntrySaved(TimeSpan processingTime)
+    {
+        var elapsedTicks = Interlocked.Add(ref _processingTicks, Math.Max(1, processingTime.Ticks));
+        var successfulWrites = Interlocked.Increment(ref _successfulWrites);
+        Volatile.Write(ref _ingestionRate, successfulWrites * (double)TimeSpan.TicksPerSecond / elapsedTicks);
+    }
 }

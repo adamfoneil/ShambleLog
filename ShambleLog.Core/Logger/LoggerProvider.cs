@@ -36,7 +36,12 @@ public class LoggerProvider(CategoryGate categoryGate, LogEntryQueue queue, IEnu
                 return false;
 
             var effectiveLevel = _categoryGate.GetEffectiveLevel(_category);
-            return effectiveLevel is null || logLevel >= effectiveLevel;
+            if (effectiveLevel is null || logLevel >= effectiveLevel)
+                return true;
+
+            if (!_category.StartsWith("Microsoft.", StringComparison.Ordinal))
+                _categoryGate.TrackSuppression(_category, logLevel);
+            return false;
         }
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)

@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ShambleLog.Core.Tests" />
+    <InternalsVisibleTo Include="ShambleLog.Integration.Tests" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <None Include="..\README.md">
       <Pack>True</Pack>

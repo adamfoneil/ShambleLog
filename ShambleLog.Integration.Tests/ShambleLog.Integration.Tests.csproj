@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+	<TargetFramework>net11.0</TargetFramework>
+	<ImplicitUsings>enable</ImplicitUsings>
+	<Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+	<PackageReference Include="MSTest" Version="4.5.3" />
+	<PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="11.0.1" />
+	<PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+	<Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+	<Using Include="Microsoft.AspNetCore.Builder" />
+	<Using Include="Microsoft.AspNetCore.Http" />
+	<Using Include="Microsoft.Extensions.Logging" />
+	<Compile Include="..\ShambleLog.Core.Tests\CategoryManagementTests.cs" Link="CategoryManagementTests.cs" />
+	<Compile Include="..\ShambleLog.Core.Tests\HttpLoggingTests.cs" Link="HttpLoggingTests.cs" />
+	<Compile Include="..\ShambleLog.Core.Tests\MSTestSettings.cs" Link="MSTestSettings.cs" />
+	<Compile Include="..\ShambleLog.Core.Tests\TestDbContextHelper.cs" Link="TestDbContextHelper.cs" />
+	<Compile Include="..\Demo\FakePaymentService.cs" Link="Demo\FakePaymentService.cs" />
+	<Compile Include="..\Demo\PaymentApi.cs" Link="Demo\PaymentApi.cs" />
+	<Compile Include="..\ShambleLog.RCL\CategorySearch.cs" Link="CategorySearch.cs" />
+	<Compile Include="..\ShambleLog.RCL\CategoryRuleEditor.cs" Link="CategoryRuleEditor.cs" />
+	<Compile Include="..\ShambleLog.RCL\PropertyFilter.cs" Link="PropertyFilter.cs" />
+	<Compile Include="..\ShambleLog.RCL\SavedSearchQuery.cs" Link="SavedSearchQuery.cs" />
+	<Compile Include="..\ShambleLog.RCL\Span.cs" Link="Span.cs" />
+	<Compile Include="..\ShambleLog.RCL\BlazorPerformanceCollector.cs" Link="BlazorPerformanceCollector.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+	<ProjectReference Include="..\ShambleLog.Core\ShambleLog.Core.csproj" />
+	<ProjectReference Include="..\ShambleLog.PostgreSQL\ShambleLog.PostgreSQL.csproj" />
+  </ItemGroup>
+
+</Project>

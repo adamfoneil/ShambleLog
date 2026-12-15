@@ -22,6 +22,13 @@ internal sealed class ShambleLogInitializer(
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        var defaultLevel = _configuration.GetSection("Logging:LogLevel").GetValue<string>("Default");
+        if (!string.IsNullOrEmpty(defaultLevel))
+        {
+            throw new InvalidOperationException(
+                $"ShambleLog does not support 'Logging:LogLevel:Default' in appsettings.json. Remove the Default logging level from your configuration and use ShambleLog's Categories to manage log levels. ShambleLog will automatically create a 'Default' category if one doesn't exist. Current value: '{defaultLevel}'");
+        }
+
         using (LogEntryQueue.SuppressInternalLogging())
         {
             // Load configured levels and initialize the database with category levels
@@ -38,16 +45,20 @@ internal sealed class ShambleLogInitializer(
                         continue;
                     }
 
-                    if (child.Value is not null && Enum.TryParse<LogLevel>(child.Value, true, out var level)
-                        && Enum.GetNames<LogLevel>().Contains(child.Value, StringComparer.OrdinalIgnoreCase))
-                    {
-                        configured.Add(new CategoryLevel { Category = child.Key, Level = level });
-                    }
+                    if (child.Value is null)
+                        continue;
+
+                    if (!Enum.TryParse<LogLevel>(child.Value, true, out var level)
+                        || !Enum.GetNames<LogLevel>().Contains(child.Value, StringComparer.OrdinalIgnoreCase))
+                        throw new InvalidOperationException($"Configured log level '{child.Value}' for category '{child.Key}' is invalid.");
+
+                    configured.Add(new CategoryLevel { Category = child.Key, Level = level });
                 }
             }
 
             using var db = _dbFactory.CreateDbContext();
             var existing = await db.LogCategoryLevels.AsNoTracking().TagAsShambleLogInternal().ToListAsync(cancellationToken);
+            var added = false;
 
             // Create Default category if it doesn't exist
             if (!existing.Any(rule => string.Equals(rule.Category, "Default", StringComparison.OrdinalIgnoreCase)))
@@ -55,10 +66,10 @@ internal sealed class ShambleLogInitializer(
                 _logger.LogDebug("Creating default category level");
                 db.LogCategoryLevels.Add(new CategoryLevel { Category = "Default", Level = LogLevel.Information });
                 existing.Add(new CategoryLevel { Category = "Default", Level = LogLevel.Information });
+                added = true;
             }
 
             // Add configured categories that don't exist in the database
-            var added = false;
             foreach (var rule in configured)
             {
                 var match = existing.FirstOrDefault(e => string.Equals(e.Category, rule.Category, StringComparison.OrdinalIgnoreCase));

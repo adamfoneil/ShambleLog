@@ -17,6 +17,7 @@ public sealed class LogEntryContext(LogEntry entry, IServiceProvider services, C
     public LogEntry Entry { get; } = entry ?? throw new ArgumentNullException(nameof(entry));
     public IServiceProvider Services { get; } = services ?? throw new ArgumentNullException(nameof(services));
     public CancellationToken CancellationToken { get; } = cancellationToken;
+    internal long ProcessingStartedTimestamp { get; set; }
 }
 
 public sealed class ShambleLogBuilder
